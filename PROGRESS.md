@@ -985,6 +985,11 @@ _Last updated: 2026-11-28_
   planters and a tree; walls and roof follow the Colors menu, the flag and band stay rainbow. Icon: Lucide `Rainbow`.
 - Migration `20261211020000_advocacy_center.sql`; 5 pgTAP tests (`advocacy_center.test.sql`).
 
+### 70. Cities with more than 1,000 buildings load fully (2026-12-11)
+- The city screen read `placed_buildings` in one request, and the API caps a response at 1,000 rows (`max_rows`).
+  A player with 1,031 buildings lost his newest 31 from the map: they didn't show, and their tiles looked empty but
+  refused new buildings (`lot_taken`). `src/app/(game)/city/load.tsx` now reads them in pages of 1,000.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
