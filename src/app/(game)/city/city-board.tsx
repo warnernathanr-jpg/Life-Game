@@ -1387,7 +1387,7 @@ export function CityBoard(props: {
           selectedType?.category !== "road" &&
           nextFacing(selected, roads) !== null)
       }
-      rotateLabel={selectedType?.id === LAKE_ROUND ? "Rotate (turn the round end)" : undefined}
+      rotateLabel={selectedType?.id === LAKE_ROUND ? "Rotate (turn the rounded corner)" : undefined}
       onRotate={() => rotate(selected)}
       upgrade={upgradeInfo(selected)}
       onUpgrade={() => upgrade(selected)}

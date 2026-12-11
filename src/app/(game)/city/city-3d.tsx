@@ -8,7 +8,7 @@ import type { MapControls as MapControlsImpl } from "three-stdlib";
 import { AVENUE_TYPE, BRIDGE_TYPE, DIRT_ROAD_TYPE, effectiveFacing, isRoadType, FACING_ROTATION, key, type Facing, rowJoins, roadSet, roadShape, ROAD_TYPE, strokePath, boxPath, type Lot, type Tile } from "@/lib/roads";
 import { layerColor, transitShare, type LayerCell } from "@/lib/layers";
 import { MAX_CITY_SIZE, worldOffset } from "@/lib/game";
-import { across, distToRoundLand, LAKE_ROUND, roundFacing, roundOutline, roundToWorld, waterSet } from "@/lib/lakes";
+import { across, distToRoundLand, LAKE_ROUND, LEFT_OF, ROUND_CENTRE, roundFacing, roundOutline, roundToWorld, waterSet } from "@/lib/lakes";
 import { Clouds } from "./clouds";
 import { Buses } from "./buses";
 import { Taxis } from "./taxis";
@@ -152,7 +152,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
   // Bridges stand on water, so the pond keeps flowing underneath them.
   const waterTiles = useMemo(() => lots.filter((l) => l.type_id === WATER_TYPE || l.type_id === BRIDGE_TYPE), [lots]);
   const bridgeTiles = useMemo(() => lots.filter((l) => l.type_id === BRIDGE_TYPE), [lots]);
-  // Rounded lake ends, turned so their flat edge meets the pond.
+  // Rounded lake corners, turned so their straight water sides meet the lake.
   const roundEnds = useMemo(() => {
     const water = waterSet(lots);
     return lots.filter((l) => l.type_id === LAKE_ROUND).map((l) => ({ x: l.x, y: l.y, f: roundFacing(l, water) }));
@@ -1085,7 +1085,7 @@ function waterGeometry(tiles: Lot[], rounds: RoundEnd[] = []) {
       }
     }
   }
-  // Rounded ends: the outline, a ring halfway in and the centre, joined as a fan (the shape is convex).
+  // Rounded corners: the outline, a ring halfway in and the centre, joined as a fan (the shape is convex).
   const outline = roundOutline();
   const n = outline.length;
   const tri = (a: number, b: number, c: number) => {
@@ -1103,8 +1103,9 @@ function waterGeometry(tiles: Lot[], rounds: RoundEnd[] = []) {
       shallow.push(shallowAt(x, z));
     };
     for (const [u, v] of outline) add(u, v);
-    for (const [u, v] of outline) add(0.5 + (u - 0.5) * 0.5, 0.5 + (v - 0.5) * 0.5);
-    add(0.5, 0.5);
+    const [cu, cv] = ROUND_CENTRE;
+    for (const [u, v] of outline) add(cu + (u - cu) * 0.5, cv + (v - cv) * 0.5);
+    add(cu, cv);
     const centre = base + 2 * n;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
@@ -1154,8 +1155,11 @@ function Water({ tiles, roads, rounds = [] }: { tiles: Lot[]; roads: Set<string>
     const box = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rot = 0) =>
       new THREE.Matrix4().compose(new THREE.Vector3(x, y + sy / 2, z), rot ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot) : q, new THREE.Vector3(sx, sy, sz));
     const W = 0.13; // bank width
-    // A rounded end's flat edge joins the pond: no bank on the water tile across it.
-    for (const r of rounds) set.add(key(...across(r.x, r.y, r.f)) + ">" + key(r.x, r.y));
+    // A rounded corner's two straight water sides join the lake: no bank on the water tiles across them.
+    for (const r of rounds) {
+      set.add(key(...across(r.x, r.y, r.f)) + ">" + key(r.x, r.y));
+      set.add(key(...across(r.x, r.y, LEFT_OF[r.f])) + ">" + key(r.x, r.y));
+    }
     const joinsRound = (x: number, y: number, nx: number, ny: number) => set.has(key(x, y) + ">" + key(nx, ny));
     for (const t of tiles) {
       const s = roadShape(t.x, t.y, set);
@@ -1195,16 +1199,16 @@ function Water({ tiles, roads, rounds = [] }: { tiles: Lot[]; roads: Set<string>
         }
       }
     }
-    // Rounded ends: a bank along the curve and the short straight sides, and along the flat edge when no water is there.
-    const plain = new Set(tiles.map((t) => key(t.x, t.y)));
+    // Rounded corners: a bank along the curve, and along a straight water side when no lake is across it.
+    const plain = new Set([...tiles, ...rounds].map((t) => key(t.x, t.y)));
     for (const r of rounds) {
       const at = (u: number, v: number) => roundToWorld(r.x, r.y, r.f, u, v);
+      const [cx, cz] = at(ROUND_CENTRE[0], ROUND_CENTRE[1]);
       const seg = (u0: number, v0: number, u1: number, v1: number) => {
         // A bank piece just inside the water's edge from (u0, v0) to (u1, v1).
         const [x0, z0] = at(u0, v0);
         const [x1, z1] = at(u1, v1);
         const len = Math.hypot(x1 - x0, z1 - z0);
-        const [cx, cz] = at(0.5, 0.5);
         let mx = (x0 + x1) / 2;
         let mz = (z0 + z1) / 2;
         const toC = Math.hypot(cx - mx, cz - mz) || 1;
@@ -1217,11 +1221,11 @@ function Water({ tiles, roads, rounds = [] }: { tiles: Lot[]; roads: Set<string>
         const [nx, ny] = across(r.x, r.y, side);
         return !plain.has(key(nx, ny)) && !roads.has(key(nx, ny));
       };
-      const ARC = 10;
+      const ARC = 12;
       for (let i = 0; i < ARC; i++) {
-        const a0 = (Math.PI * i) / ARC;
-        const a1 = (Math.PI * (i + 1)) / ARC;
-        const [mx, mz] = seg(0.5 + 0.5 * Math.cos(a0), 0.5 + 0.5 * Math.sin(a0), 0.5 + 0.5 * Math.cos(a1), 0.5 + 0.5 * Math.sin(a1));
+        const a0 = (Math.PI / 2) * (i / ARC);
+        const a1 = (Math.PI / 2) * ((i + 1) / ARC);
+        const [mx, mz] = seg(Math.cos(a0), Math.sin(a0), Math.cos(a1), Math.sin(a1));
         const h = tileHash(r.x * 11 + i, r.y * 13, 35);
         if (h < 0.18) {
           const sz = 0.05 + tileHash(r.y, r.x + i, 36) * 0.06;
@@ -1235,12 +1239,8 @@ function Water({ tiles, roads, rounds = [] }: { tiles: Lot[]; roads: Set<string>
           }
         }
       }
-      // The straight sides beside the flat edge (u = 0 and u = 1, up to the start of the curve).
-      const left: Facing = ({ north: "west", south: "east", west: "south", east: "north" } as const)[r.f];
-      const right: Facing = ({ north: "east", south: "west", west: "north", east: "south" } as const)[r.f];
-      if (open(left)) seg(0, 0, 0, 0.5);
-      if (open(right)) seg(1, 0, 1, 0.5);
       if (open(r.f)) seg(0, 0, 1, 0);
+      if (open(LEFT_OF[r.f])) seg(0, 0, 0, 1);
     }
     return { banks, rocks, darkRocks, reeds, tips };
   }, [tiles, roads, rounds]);
