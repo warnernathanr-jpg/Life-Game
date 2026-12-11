@@ -995,6 +995,12 @@ _Last updated: 2026-11-28_
   A player with 1,031 buildings lost his newest 31 from the map: they didn't show, and their tiles looked empty but
   refused new buildings (`lot_taken`). `src/app/(game)/city/load.tsx` now reads them in pages of 1,000.
 
+### 71. Phone tab bar reaches the bottom edge (2026-12-11)
+- In the iPhone home-screen app the bottom tab bar stopped short of the screen edge, with a strip of page background under it
+  (recent iOS can end `position: fixed; bottom: 0` at the top of the home-indicator area). The bar now has a strip of its own
+  color hanging below it (`after:` in `nav.tsx`), and in the home-screen app on phones the page background is the bar color
+  (`globals.css`). Bar height and icon positions unchanged.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
