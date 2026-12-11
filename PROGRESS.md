@@ -978,6 +978,11 @@ _Last updated: 2026-11-28_
   square corners look rounded and blended. It turns itself so both water sides meet water (other corner tiles count, so four
   corners make a round pond); Rotate turns it a quarter turn. Migration `20261211010000_lake_corner.sql` renames it.
 
+- **Corner banks blend in** (2026-12-11, owner's feedback): the grassy bank along a corner's curve is one smooth strip (top, a low
+  edge toward the lawn and one toward the water) at the same width, height and inset as the straight banks, so it meets the
+  neighbouring water tiles' banks with no gaps or steps; the corner's dry part gets the same grass tufts (and sometimes a
+  rock) as the empty lawn around it (`Wilds` gets the corners).
+
 ### 69. LGBT Advocacy Center (2026-12-11)
 - New **Services** building **LGBT Advocacy Center** (`advocacy_center`, 2x1, 260 coins, 6 jobs, +8 happiness, unlocks at 300
   Personal points). 3D model: a two-story center with a rainbow band across its front, windows on every side, a door with a
