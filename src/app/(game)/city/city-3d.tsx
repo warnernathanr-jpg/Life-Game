@@ -368,7 +368,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         {props.sim && <Buses places={props.sim.places} roads={roads} paused={props.sim.paused} />}
         {props.sim && <Emergencies places={props.sim.places} roads={roads} paused={props.sim.paused} onNews={props.sim.onNews} />}
         {props.overlay && <LayerOverlay cells={props.overlay} byTile={byTile} />}
-        <Wilds size={size} occupied={byTile} />
+        <Wilds size={size} occupied={byTile} rounds={roundEnds} />
         <Clouds from={-worldOffset(size)} to={size + worldOffset(size)} moving={isMoving} />
         {buildings.map((b) => (
           <group key={b.id} position={[b.x + b.w / 2, 0, b.y + b.h / 2]} userData={{ lotId: b.id }}>
@@ -1201,31 +1201,44 @@ function Water({ tiles, roads, rounds = [] }: { tiles: Lot[]; roads: Set<string>
     }
     // Rounded corners: a bank along the curve, and along a straight water side when no lake is across it.
     const plain = new Set([...tiles, ...rounds].map((t) => key(t.x, t.y)));
+    const curve: number[] = [];
+    const BANK_H = 0.035;
     for (const r of rounds) {
       const at = (u: number, v: number) => roundToWorld(r.x, r.y, r.f, u, v);
-      const [cx, cz] = at(ROUND_CENTRE[0], ROUND_CENTRE[1]);
-      const seg = (u0: number, v0: number, u1: number, v1: number) => {
-        // A bank piece just inside the water's edge from (u0, v0) to (u1, v1).
-        const [x0, z0] = at(u0, v0);
-        const [x1, z1] = at(u1, v1);
+      // A bank piece from (u0, v0) to (u1, v1), pushed W/2 toward the water along (nu, nv), the same strip width and
+      // inset as the straight banks on ordinary water tiles, so the two meet without a step or a gap.
+      const seg = (u0: number, v0: number, u1: number, v1: number, nu: number, nv: number) => {
+        const [x0, z0] = at(u0 + (nu * W) / 2, v0 + (nv * W) / 2);
+        const [x1, z1] = at(u1 + (nu * W) / 2, v1 + (nv * W) / 2);
         const len = Math.hypot(x1 - x0, z1 - z0);
-        let mx = (x0 + x1) / 2;
-        let mz = (z0 + z1) / 2;
-        const toC = Math.hypot(cx - mx, cz - mz) || 1;
-        mx += ((cx - mx) / toC) * (W / 2);
-        mz += ((cz - mz) / toC) * (W / 2);
-        banks.push(box(mx, 0, mz, len + 0.02, 0.035, W, -Math.atan2(z1 - z0, x1 - x0)));
+        const mx = (x0 + x1) / 2;
+        const mz = (z0 + z1) / 2;
+        banks.push(box(mx, 0, mz, len + 0.012, 0.035, W, -Math.atan2(z1 - z0, x1 - x0)));
         return [mx, mz] as const;
       };
       const open = (side: Facing) => {
         const [nx, ny] = across(r.x, r.y, side);
         return !plain.has(key(nx, ny)) && !roads.has(key(nx, ny));
       };
-      const ARC = 12;
+      // The curve itself is one smooth strip (no seams between pieces): its top and the low wall facing the water.
+      const ARC = 32;
+      const ring = (rad: number, a: number, y: number) => {
+        const [wx, wz] = at(rad * Math.cos(a), rad * Math.sin(a));
+        return [wx, y, wz];
+      };
       for (let i = 0; i < ARC; i++) {
         const a0 = (Math.PI / 2) * (i / ARC);
         const a1 = (Math.PI / 2) * ((i + 1) / ARC);
-        const [mx, mz] = seg(Math.cos(a0), Math.sin(a0), Math.cos(a1), Math.sin(a1));
+        const o0 = ring(1, a0, BANK_H), o1 = ring(1, a1, BANK_H);
+        const i0 = ring(1 - W, a0, BANK_H), i1 = ring(1 - W, a1, BANK_H);
+        const b0 = ring(1 - W, a0, 0), b1 = ring(1 - W, a1, 0);
+        const g0 = ring(1, a0, 0), g1 = ring(1, a1, 0);
+        curve.push(...o0, ...i0, ...o1, ...o1, ...i0, ...i1, ...i0, ...b0, ...i1, ...i1, ...b0, ...b1);
+        curve.push(...o0, ...o1, ...g0, ...g0, ...o1, ...g1); // the low edge facing the lawn
+      }
+      for (let i = 0; i < 12; i++) {
+        const am = (Math.PI / 2) * ((i + 0.5) / 12);
+        const [mx, mz] = at((1 - W / 2) * Math.cos(am), (1 - W / 2) * Math.sin(am));
         const h = tileHash(r.x * 11 + i, r.y * 13, 35);
         if (h < 0.18) {
           const sz = 0.05 + tileHash(r.y, r.x + i, 36) * 0.06;
@@ -1239,11 +1252,19 @@ function Water({ tiles, roads, rounds = [] }: { tiles: Lot[]; roads: Set<string>
           }
         }
       }
-      if (open(r.f)) seg(0, 0, 1, 0);
-      if (open(LEFT_OF[r.f])) seg(0, 0, 0, 1);
+      if (open(r.f)) seg(0, 0, 1, 0, 0, 1);
+      if (open(LEFT_OF[r.f])) seg(0, 0, 0, 1, 1, 0);
     }
-    return { banks, rocks, darkRocks, reeds, tips };
+    let curveGeo: THREE.BufferGeometry | null = null;
+    if (curve.length) {
+      curveGeo = new THREE.BufferGeometry();
+      curveGeo.setAttribute("position", new THREE.Float32BufferAttribute(curve, 3));
+      // roundToWorld only rotates, so every corner keeps the same winding: tops face up, the walls face the water and the lawn.
+      curveGeo.computeVertexNormals();
+    }
+    return { banks, rocks, darkRocks, reeds, tips, curveGeo };
   }, [tiles, roads, rounds]);
+  useLayoutEffect(() => () => bank.curveGeo?.dispose(), [bank]);
 
   useFrame((_, delta) => {
     if (tiles.length === 0 && rounds.length === 0) return;
@@ -1256,6 +1277,7 @@ function Water({ tiles, roads, rounds = [] }: { tiles: Lot[]; roads: Set<string>
     <>
       <mesh geometry={geometry} material={WATER_MATERIAL} raycast={() => null} />
       <Boxes list={bank.banks} material={WATER_PARTS.bank} />
+      {bank.curveGeo && <mesh geometry={bank.curveGeo} material={WATER_PARTS.bank} raycast={() => null} receiveShadow />}
       <Boxes list={bank.rocks} material={WATER_PARTS.rock} shadow />
       <Boxes list={bank.darkRocks} material={WATER_PARTS.rockDark} shadow />
       <Boxes list={bank.reeds} material={WATER_PARTS.reed} />
@@ -1278,7 +1300,7 @@ const WILD = {
  * Undeveloped land: grass tufts, rocks and the odd wild bush, placed the same way every time (from the tile position).
  * Anything built on a tile clears it. Drawn as instanced meshes that ignore clicks.
  */
-function Wilds({ size, occupied }: { size: number; occupied: Map<string, Lot> }) {
+function Wilds({ size, occupied, rounds }: { size: number; occupied: Map<string, Lot>; rounds: RoundEnd[] }) {
   const rockRef = useRef<THREE.InstancedMesh>(null);
   const tuftRef = useRef<THREE.InstancedMesh>(null);
   const bushRef = useRef<THREE.InstancedMesh>(null);
@@ -1296,6 +1318,7 @@ function Wilds({ size, occupied }: { size: number; occupied: Map<string, Lot> })
     const trunk: THREE.Matrix4[] = [];
     const crown: THREE.Matrix4[] = [];
     const pine: THREE.Matrix4[] = [];
+    const roundAt = new Map(rounds.map((r) => [key(r.x, r.y), r]));
     const q = new THREE.Quaternion();
     const m = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rot = 0) =>
       new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.clone().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot), new THREE.Vector3(sx, sy, sz));
@@ -1331,6 +1354,23 @@ function Wilds({ size, occupied }: { size: number; occupied: Map<string, Lot> })
           }
           continue;
         }
+        const round = roundAt.get(key(x, y));
+        if (round) {
+          // A rounded lake corner's dry part gets the same lawn dressing as the empty tiles around it, kept clear of the bank.
+          const dry = (u: number, v: number) => u * u + v * v > 1.16 * 1.16;
+          const spots: [number, number][] = [];
+          for (let i = 0; i < 8 && spots.length < 3; i++) {
+            const u = 0.55 + tileHash(x, y, 90 + i) * 0.4;
+            const v = 0.55 + tileHash(x, y, 100 + i) * 0.4;
+            if (dry(u, v)) spots.push([u, v]);
+          }
+          spots.forEach(([u, v], i) => {
+            const [wx, wz] = roundToWorld(x, y, round.f, u, v);
+            if (i === 0 && tileHash(x, y, 3) < 0.25) rock.push(m(wx, 0.028, wz, 0.08, 0.07, 0.065, tileHash(x, y, 4) * 6));
+            else tuft.push(m(wx, 0.035, wz, 0.03, 0.07, 0.03, tileHash(x, y, 30 + i) * 6));
+          });
+          continue;
+        }
         if (occupied.has(key(x, y))) continue;
         const r = tileHash(x, y);
         const jx = x + 0.2 + tileHash(x, y, 1) * 0.6;
@@ -1350,7 +1390,7 @@ function Wilds({ size, occupied }: { size: number; occupied: Map<string, Lot> })
       }
     }
     return { rock, tuft, bush, trunk, crown, pine };
-  }, [size, occupied]);
+  }, [size, occupied, rounds]);
   useLayoutEffect(() => {
     for (const [ref, list] of [
       [rockRef, parts.rock],
