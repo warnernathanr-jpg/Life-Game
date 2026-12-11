@@ -1,12 +1,13 @@
-// Rounded lake ends: a 1x1 landscape tile with a half-circle of water. Its flat side (the "facing" side) joins the
-// pond next to it and the curved side bulges into the land, so a pond or channel can end in a round tip.
+// Rounded lake corners: a 1x1 landscape tile whose water edge curves from one corner to the opposite corner (a quarter
+// circle of radius 1). Its two straight water sides join the lake, so a lake's square corner looks rounded and blended.
+// "facing" names one of those two water sides; the other is the side to its left (seen from the tile, looking out).
 import { key, type Facing, type Lot } from "./roads";
 
 export const LAKE_ROUND = "lake_round";
-/** Tiles that count as open water next to a round end (a bridge stands on water). */
-export const WATER_LIKE = new Set(["water", "bridge"]);
+/** Tiles that count as water next to a rounded corner (a bridge stands on water; corners join each other into ponds). */
+export const WATER_LIKE = new Set(["water", "bridge", "lake_round"]);
 
-/** Water tile keys of a city (water and bridges). */
+/** Water tile keys of a city (water, bridges and rounded corners). */
 export function waterSet(lots: Pick<Lot, "type_id" | "x" | "y">[]): Set<string> {
   return new Set(lots.filter((l) => WATER_LIKE.has(l.type_id)).map((l) => key(l.x, l.y)));
 }
@@ -19,13 +20,17 @@ export function across(x: number, y: number, side: Facing): [number, number] {
   return [x + STEP[side][0], y + STEP[side][1]];
 }
 
+/** The second water side of a corner turned to `f` (the side at local u = 0). */
+export const LEFT_OF: Record<Facing, Facing> = { north: "west", east: "north", south: "east", west: "south" };
+
 /**
- * Which side the flat edge faces: the owner's choice if set, otherwise the first side with water next to it
- * (north, east, south, west), otherwise north.
+ * Which way the corner is turned: the owner's choice if set, otherwise so both water sides meet water if they can,
+ * then so one does (north, east, south, west order), otherwise north.
  */
 export function roundFacing(lot: Pick<Lot, "x" | "y" | "facing">, water: Set<string>): Facing {
   if (lot.facing) return lot.facing;
-  return ORDER.find((s) => water.has(key(...across(lot.x, lot.y, s)))) ?? "north";
+  const wet = (s: Facing) => water.has(key(...across(lot.x, lot.y, s)));
+  return ORDER.find((s) => wet(s) && wet(LEFT_OF[s])) ?? ORDER.find((s) => wet(s) || wet(LEFT_OF[s])) ?? "north";
 }
 
 /** The next side for the Rotate button (a quarter turn clockwise seen from above). */
@@ -34,7 +39,8 @@ export function nextRoundFacing(f: Facing): Facing {
 }
 
 /**
- * Local (u, v) -> world (x, z). u runs along the flat edge (0..1), v away from it (0 at the flat edge, 1 at the tip).
+ * Local (u, v) -> world (x, z). The corner where both water sides meet is (0, 0); v = 0 is the facing side and u = 0 the
+ * side to its left.
  */
 export function roundToWorld(x: number, y: number, f: Facing, u: number, v: number): [number, number] {
   switch (f) {
@@ -63,40 +69,34 @@ export function worldToRound(x: number, y: number, f: Facing, px: number, pz: nu
   }
 }
 
-/** Is a local point in the water: a half-tile strip along the flat edge, then a half circle of radius 0.5. */
+/** Is a local point in the water: within a quarter circle of radius 1 around the wet corner. */
 export function inRoundWater(u: number, v: number): boolean {
   if (u < 0 || u > 1 || v < 0 || v > 1) return false;
-  if (v <= 0.5) return true;
-  return (u - 0.5) ** 2 + (v - 0.5) ** 2 <= 0.25;
+  return u * u + v * v <= 1;
 }
 
-/** The water's outline in local (u, v), counter-clockwise from the flat edge's start; `arc` points on the curve. */
-export function roundOutline(arc = 12): [number, number][] {
-  const pts: [number, number][] = [
-    [0, 0],
-    [0.5, 0],
-    [1, 0],
-    [1, 0.25],
-  ];
+/** The water's outline in local (u, v): the wet corner, along the facing side, the curve, back along the left side. */
+export function roundOutline(arc = 14): [number, number][] {
+  const pts: [number, number][] = [[0, 0], [0.5, 0]];
   for (let i = 0; i <= arc; i++) {
-    const a = (Math.PI * i) / arc;
-    pts.push([0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a)]);
+    const a = (Math.PI / 2) * (i / arc);
+    pts.push([Math.cos(a), Math.sin(a)]);
   }
-  pts.push([0, 0.25]);
+  pts.push([0, 0.5]);
   return pts;
 }
 
-/** Points along the edge of a round tile's dry corners (local), used to measure distance to its land. */
+/** A point inside the water that every outline point can see (the fan centre). */
+export const ROUND_CENTRE: [number, number] = [0.4, 0.4];
+
+/** Points along the edge of a corner tile's dry part (local), used to measure distance to its land. */
 const LAND_SAMPLES: [number, number][] = (() => {
   const pts: [number, number][] = [];
   for (let i = 0; i <= 24; i++) {
-    const a = (Math.PI * i) / 24;
-    pts.push([0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a)]);
+    const a = (Math.PI / 2) * (i / 24);
+    pts.push([Math.cos(a), Math.sin(a)]);
   }
-  for (let i = 0; i <= 8; i++) {
-    const t = 0.5 + (i / 8) * 0.5;
-    pts.push([0, t], [1, t], [(i / 8) * 0.5, 1], [0.5 + (i / 8) * 0.5, 1]);
-  }
+  for (let i = 0; i <= 8; i++) pts.push([1, i / 8], [i / 8, 1]);
   return pts;
 })();
 

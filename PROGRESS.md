@@ -973,12 +973,17 @@ _Last updated: 2026-11-28_
   the hover tile changed. It's now a stable `useCallback` (`keepOverCity` in `city-3d.tsx`). Checked in headless Chrome at 1280px:
   left-drag pans, right-drag rotates.
 
+- **Reworked into a corner piece** (2026-12-11, owner's feedback): now **Rounded Lake Corner**. The water edge curves from one
+  corner of the tile to the opposite one (a quarter circle of radius 1), and its two straight sides join the lake, so a lake's
+  square corners look rounded and blended. It turns itself so both water sides meet water (other corner tiles count, so four
+  corners make a round pond); Rotate turns it a quarter turn. Migration `20261211010000_lake_corner.sql` renames it.
+
 ### 69. LGBT Advocacy Center (2026-12-11)
 - New **Services** building **LGBT Advocacy Center** (`advocacy_center`, 2x1, 260 coins, 6 jobs, +8 happiness, unlocks at 300
   Personal points). 3D model: a two-story center with a rainbow band across its front, windows on every side, a door with a
   canopy, a **Pride flag** on a pole by the entrance (`PrideFlag` in `models-catalog.tsx`) and a small garden with benches,
   planters and a tree; walls and roof follow the Colors menu, the flag and band stay rainbow. Icon: Lucide `Rainbow`.
-- Migration `20261211010000_advocacy_center.sql`; 5 pgTAP tests (`advocacy_center.test.sql`).
+- Migration `20261211020000_advocacy_center.sql`; 5 pgTAP tests (`advocacy_center.test.sql`).
 
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
