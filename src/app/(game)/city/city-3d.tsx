@@ -5,9 +5,10 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { MapControls as MapControlsImpl } from "three-stdlib";
-import { AVENUE_TYPE, BRIDGE_TYPE, DIRT_ROAD_TYPE, effectiveFacing, isRoadType, FACING_ROTATION, key, rowJoins, roadSet, roadShape, ROAD_TYPE, strokePath, boxPath, type Lot, type Tile } from "@/lib/roads";
+import { AVENUE_TYPE, BRIDGE_TYPE, DIRT_ROAD_TYPE, effectiveFacing, isRoadType, FACING_ROTATION, key, type Facing, rowJoins, roadSet, roadShape, ROAD_TYPE, strokePath, boxPath, type Lot, type Tile } from "@/lib/roads";
 import { layerColor, transitShare, type LayerCell } from "@/lib/layers";
 import { MAX_CITY_SIZE, worldOffset } from "@/lib/game";
+import { across, distToRoundLand, LAKE_ROUND, roundFacing, roundOutline, roundToWorld, waterSet } from "@/lib/lakes";
 import { Clouds } from "./clouds";
 import { Buses } from "./buses";
 import { Taxis } from "./taxis";
@@ -151,6 +152,11 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
   // Bridges stand on water, so the pond keeps flowing underneath them.
   const waterTiles = useMemo(() => lots.filter((l) => l.type_id === WATER_TYPE || l.type_id === BRIDGE_TYPE), [lots]);
   const bridgeTiles = useMemo(() => lots.filter((l) => l.type_id === BRIDGE_TYPE), [lots]);
+  // Rounded lake ends, turned so their flat edge meets the pond.
+  const roundEnds = useMemo(() => {
+    const water = waterSet(lots);
+    return lots.filter((l) => l.type_id === LAKE_ROUND).map((l) => ({ x: l.x, y: l.y, f: roundFacing(l, water) }));
+  }, [lots]);
   // Townhomes side by side facing the same way join into a row.
   const joins = useMemo(() => rowJoins(lots, roadSet(lots), "house"), [lots]);
   const roadTiles = useMemo(
@@ -353,7 +359,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         <Roads tiles={roadTiles.dirt} roads={roads} variant="dirt" />
         <Roads tiles={roadTiles.two} roads={roads} variant="two" />
         <Roads tiles={roadTiles.four} roads={roads} variant="four" />
-        <Water tiles={waterTiles} roads={roads} />
+        <Water tiles={waterTiles} roads={roads} rounds={roundEnds} />
         <Bridges tiles={bridgeTiles} roads={roads} typeAt={byTile} />
         <StreetLights lots={lots} roads={roads} minutes={props.minutes ?? 12 * 60} />
         {props.controls && props.controls.size > 0 && <RoadControls controls={props.controls} />}
@@ -1031,14 +1037,26 @@ const WATER_MATERIAL = new THREE.ShaderMaterial({
     }`,
 });
 
-/** One surface for all water tiles, 3x3 vertices per tile; shallow = 1 at land, 0 a tile or more away. */
-function waterGeometry(tiles: Lot[]) {
+/** A rounded lake end: its tile and which side its flat edge (joined to the pond) faces. */
+type RoundEnd = { x: number; y: number; f: Facing };
+
+/**
+ * One surface for all water tiles, 3x3 vertices per tile, plus a half-circle fan for each rounded end;
+ * shallow = 1 at land, 0 a tile or more away. A rounded end's dry corners count as land.
+ */
+function waterGeometry(tiles: Lot[], rounds: RoundEnd[] = []) {
   const water = new Set(tiles.map((t) => key(t.x, t.y)));
+  const roundAt = new Map(rounds.map((r) => [key(r.x, r.y), r]));
   const shallowAt = (px: number, pz: number) => {
     let d = 9;
     for (let tx = Math.floor(px) - 2; tx <= Math.floor(px) + 1; tx++) {
       for (let tz = Math.floor(pz) - 2; tz <= Math.floor(pz) + 1; tz++) {
         if (water.has(key(tx, tz))) continue;
+        const r = roundAt.get(key(tx, tz));
+        if (r) {
+          d = Math.min(d, distToRoundLand(r.x, r.y, r.f, px, pz));
+          continue;
+        }
         const dx = Math.max(tx - px, 0, px - (tx + 1));
         const dz = Math.max(tz - pz, 0, pz - (tz + 1));
         d = Math.min(d, Math.hypot(dx, dz));
@@ -1067,6 +1085,34 @@ function waterGeometry(tiles: Lot[]) {
       }
     }
   }
+  // Rounded ends: the outline, a ring halfway in and the centre, joined as a fan (the shape is convex).
+  const outline = roundOutline();
+  const n = outline.length;
+  const tri = (a: number, b: number, c: number) => {
+    // Keep every triangle facing up, whichever way the tile is turned.
+    const ux = pos[b * 3] - pos[a * 3], uz = pos[b * 3 + 2] - pos[a * 3 + 2];
+    const vx = pos[c * 3] - pos[a * 3], vz = pos[c * 3 + 2] - pos[a * 3 + 2];
+    if (uz * vx - ux * vz > 0) index.push(a, b, c);
+    else index.push(a, c, b);
+  };
+  for (const r of rounds) {
+    const base = pos.length / 3;
+    const add = (u: number, v: number) => {
+      const [x, z] = roundToWorld(r.x, r.y, r.f, u, v);
+      pos.push(x, Y, z);
+      shallow.push(shallowAt(x, z));
+    };
+    for (const [u, v] of outline) add(u, v);
+    for (const [u, v] of outline) add(0.5 + (u - 0.5) * 0.5, 0.5 + (v - 0.5) * 0.5);
+    add(0.5, 0.5);
+    const centre = base + 2 * n;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      tri(base + i, base + j, base + n + i);
+      tri(base + j, base + n + j, base + n + i);
+      tri(base + n + i, base + n + j, centre);
+    }
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("aShallow", new THREE.Float32BufferAttribute(shallow, 1));
@@ -1093,9 +1139,9 @@ function Boxes({ list, material, shadow }: { list: THREE.Matrix4[]; material: TH
 }
 
 /** Water tiles joined into ponds and lakes, edged by a grassy bank with rocks and reeds on sides without water. */
-function Water({ tiles, roads }: { tiles: Lot[]; roads: Set<string> }) {
+function Water({ tiles, roads, rounds = [] }: { tiles: Lot[]; roads: Set<string>; rounds?: RoundEnd[] }) {
   const { invalidate } = useThree();
-  const geometry = useMemo(() => waterGeometry(tiles), [tiles]);
+  const geometry = useMemo(() => waterGeometry(tiles, rounds), [tiles, rounds]);
   useLayoutEffect(() => () => geometry.dispose(), [geometry]);
   const bank = useMemo(() => {
     const set = new Set(tiles.map((t) => key(t.x, t.y)));
@@ -1108,8 +1154,15 @@ function Water({ tiles, roads }: { tiles: Lot[]; roads: Set<string> }) {
     const box = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rot = 0) =>
       new THREE.Matrix4().compose(new THREE.Vector3(x, y + sy / 2, z), rot ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot) : q, new THREE.Vector3(sx, sy, sz));
     const W = 0.13; // bank width
+    // A rounded end's flat edge joins the pond: no bank on the water tile across it.
+    for (const r of rounds) set.add(key(...across(r.x, r.y, r.f)) + ">" + key(r.x, r.y));
+    const joinsRound = (x: number, y: number, nx: number, ny: number) => set.has(key(x, y) + ">" + key(nx, ny));
     for (const t of tiles) {
       const s = roadShape(t.x, t.y, set);
+      if (joinsRound(t.x, t.y, t.x, t.y - 1)) s.n = true;
+      if (joinsRound(t.x, t.y, t.x, t.y + 1)) s.s = true;
+      if (joinsRound(t.x, t.y, t.x - 1, t.y)) s.w = true;
+      if (joinsRound(t.x, t.y, t.x + 1, t.y)) s.e = true;
       // Each open side: [along-x?, fixed coordinate of the bank's centre line]
       const sides: [boolean, number, number][] = [];
       // No bank where a road meets the water (a bridge's ends): the grass would cross the road.
@@ -1142,16 +1195,63 @@ function Water({ tiles, roads }: { tiles: Lot[]; roads: Set<string> }) {
         }
       }
     }
+    // Rounded ends: a bank along the curve and the short straight sides, and along the flat edge when no water is there.
+    const plain = new Set(tiles.map((t) => key(t.x, t.y)));
+    for (const r of rounds) {
+      const at = (u: number, v: number) => roundToWorld(r.x, r.y, r.f, u, v);
+      const seg = (u0: number, v0: number, u1: number, v1: number) => {
+        // A bank piece just inside the water's edge from (u0, v0) to (u1, v1).
+        const [x0, z0] = at(u0, v0);
+        const [x1, z1] = at(u1, v1);
+        const len = Math.hypot(x1 - x0, z1 - z0);
+        const [cx, cz] = at(0.5, 0.5);
+        let mx = (x0 + x1) / 2;
+        let mz = (z0 + z1) / 2;
+        const toC = Math.hypot(cx - mx, cz - mz) || 1;
+        mx += ((cx - mx) / toC) * (W / 2);
+        mz += ((cz - mz) / toC) * (W / 2);
+        banks.push(box(mx, 0, mz, len + 0.02, 0.035, W, -Math.atan2(z1 - z0, x1 - x0)));
+        return [mx, mz] as const;
+      };
+      const open = (side: Facing) => {
+        const [nx, ny] = across(r.x, r.y, side);
+        return !plain.has(key(nx, ny)) && !roads.has(key(nx, ny));
+      };
+      const ARC = 10;
+      for (let i = 0; i < ARC; i++) {
+        const a0 = (Math.PI * i) / ARC;
+        const a1 = (Math.PI * (i + 1)) / ARC;
+        const [mx, mz] = seg(0.5 + 0.5 * Math.cos(a0), 0.5 + 0.5 * Math.sin(a0), 0.5 + 0.5 * Math.cos(a1), 0.5 + 0.5 * Math.sin(a1));
+        const h = tileHash(r.x * 11 + i, r.y * 13, 35);
+        if (h < 0.18) {
+          const sz = 0.05 + tileHash(r.y, r.x + i, 36) * 0.06;
+          (h < 0.08 ? darkRocks : rocks).push(box(mx, 0.02, mz, sz * 1.3, sz * 0.8, sz, h * 30));
+        } else if (h < 0.32) {
+          for (let k = 0; k < 3; k++) {
+            const hgt = 0.1 + tileHash(r.x + k, r.y + i, 37) * 0.08;
+            const rx = mx + (k - 1) * 0.022;
+            reeds.push(box(rx, 0.02, mz, 0.012, hgt, 0.012));
+            if (k === 1) tips.push(box(rx, 0.02 + hgt, mz, 0.022, 0.04, 0.022));
+          }
+        }
+      }
+      // The straight sides beside the flat edge (u = 0 and u = 1, up to the start of the curve).
+      const left: Facing = ({ north: "west", south: "east", west: "south", east: "north" } as const)[r.f];
+      const right: Facing = ({ north: "east", south: "west", west: "north", east: "south" } as const)[r.f];
+      if (open(left)) seg(0, 0, 0, 0.5);
+      if (open(right)) seg(1, 0, 1, 0.5);
+      if (open(r.f)) seg(0, 0, 1, 0);
+    }
     return { banks, rocks, darkRocks, reeds, tips };
-  }, [tiles, roads]);
+  }, [tiles, roads, rounds]);
 
   useFrame((_, delta) => {
-    if (tiles.length === 0) return;
+    if (tiles.length === 0 && rounds.length === 0) return;
     waterTime.value += Math.min(delta, 0.05);
     if (motion.on) invalidate(); // keep the water moving
   });
 
-  if (tiles.length === 0) return null;
+  if (tiles.length === 0 && rounds.length === 0) return null;
   return (
     <>
       <mesh geometry={geometry} material={WATER_MATERIAL} raycast={() => null} />
