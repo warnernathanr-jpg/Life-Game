@@ -978,6 +978,13 @@ _Last updated: 2026-11-28_
   square corners look rounded and blended. It turns itself so both water sides meet water (other corner tiles count, so four
   corners make a round pond); Rotate turns it a quarter turn. Migration `20261211010000_lake_corner.sql` renames it.
 
+### 69. LGBT Advocacy Center (2026-12-11)
+- New **Services** building **LGBT Advocacy Center** (`advocacy_center`, 2x1, 260 coins, 6 jobs, +8 happiness, unlocks at 300
+  Personal points). 3D model: a two-story center with a rainbow band across its front, windows on every side, a door with a
+  canopy, a **Pride flag** on a pole by the entrance (`PrideFlag` in `models-catalog.tsx`) and a small garden with benches,
+  planters and a tree; walls and roof follow the Colors menu, the flag and band stay rainbow. Icon: Lucide `Rainbow`.
+- Migration `20261211020000_advocacy_center.sql`; 5 pgTAP tests (`advocacy_center.test.sql`).
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).

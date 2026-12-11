@@ -204,6 +204,27 @@ function clockFaces(y: number, half: number, r: number, pin = "#b45309"): ReactN
   ));
 }
 
+/** The six-stripe Pride flag colors, top to bottom. */
+const PRIDE = ["#e40303", "#ff8c00", "#ffed00", "#008026", "#004dff", "#750787"];
+
+/** A Pride flag on a pole: the pole stands at (x, z) on the ground at y, and the flag flies toward +x, facing +z. */
+function PrideFlag({ x, z, y = 0, h = 0.85, w = 0.3 }: { x: number; z: number; y?: number; h?: number; w?: number }) {
+  const stripe = 0.026;
+  return (
+    <>
+      <Cyl p={[x, y, z]} r={0.05} h={0.02} c="#a8a29e" />
+      <Cyl p={[x, y, z]} r={0.011} h={h} c="#e5e7eb" />
+      <mesh position={[x, y + h + 0.012, z]} castShadow>
+        <sphereGeometry args={[0.018, 8, 6]} />
+        <meshStandardMaterial color="#facc15" />
+      </mesh>
+      {PRIDE.map((c, i) => (
+        <B key={c} p={[x + 0.012 + w / 2, y + h - 0.02 - (i + 1) * stripe, z]} s={[w, stripe, 0.008]} c={c} />
+      ))}
+    </>
+  );
+}
+
 /** A flat sign above a door. */
 function sign(y: number, z: number, w: number, c: string) {
   return <B p={[0, y, z]} s={[w, 0.08, 0.03]} c={c} />;
@@ -613,6 +634,51 @@ const MODELS: Record<string, Maker> = {
       <Roof p={[0, 0.5, 0.0]} s={[1.7, 0.18, 0.84]} c={p.roof} />
       <B p={[0, 0.02, 0.201]} s={[0.16, 0.26, 0.02]} c={p.door} />
       <B p={[0, 0, 0.4]} s={[0.5, 0.04, 0.16]} c="#e7e5e4" />
+    </>
+  ),
+
+  // LGBT Advocacy Center (2x1): a two-story center with a rainbow band across its front, a Pride flag out front and a
+  // small garden with benches.
+  advocacy_center: (p) => (
+    <>
+      <B p={[0, 0, 0]} s={[1.92, 0.012, 0.96]} c={CONCRETE} />
+      <B p={[0.68, 0.012, -0.12]} s={[0.56, 0.008, 0.6]} c="#9ccf86" />
+      {/* Building: front face at z = 0.16. */}
+      <B p={[-0.28, 0, -0.12]} s={[1.3, 0.62, 0.56]} c={p.wall} />
+      <B p={[-0.28, 0.62, -0.12]} s={[1.36, 0.05, 0.62]} c={p.roof} />
+      <B p={[-0.28, 0.67, -0.12]} s={[0.5, 0.1, 0.3]} c={p.trim} />
+      {/* Rainbow band between the floors. */}
+      {PRIDE.map((c, i) => (
+        <B key={c} p={[-0.28, 0.43 - i * 0.022, 0.166]} s={[1.3, 0.022, 0.012]} c={c} />
+      ))}
+      {/* Ground floor: windows either side of the door, a canopy and steps. Upper floor: a row of windows. */}
+      {[-0.78, -0.58, 0.02, 0.22].map((x) => (
+        <B key={x} p={[x, 0.1, 0.165]} s={[0.12, 0.14, 0.02]} c={WIN} />
+      ))}
+      <B p={[-0.28, 0, 0.17]} s={[0.18, 0.26, 0.02]} c={p.door} />
+      <B p={[-0.28, 0.27, 0.22]} s={[0.3, 0.025, 0.12]} c={p.accent} />
+      <B p={[-0.28, 0, 0.22]} s={[0.28, 0.03, 0.1]} c="#d6d3d1" />
+      <group position={[-0.28, 0, 0]}>
+        {windows(5, 1.1, 0.48, 0.165, 0.1)}
+        {windows(5, 1.1, 0.48, -0.411, 0.1)}
+        {windows(5, 1.1, 0.14, -0.411, 0.1)}
+      </group>
+      {sideWindows(2, 0.4, 0.48, -0.941, -0.12)}
+      {sideWindows(2, 0.4, 0.48, 0.381, -0.12)}
+      {sideWindows(2, 0.4, 0.12, -0.941, -0.12)}
+      {/* Pride flag on its pole by the entrance. */}
+      <PrideFlag x={0.5} z={0.3} y={0.012} />
+      {/* Garden: benches facing the path, planters and a tree. */}
+      {[0.58, 0.84].map((x) => (
+        <B key={x} p={[x, 0.02, 0.05]} s={[0.18, 0.05, 0.06]} c="#92400e" />
+      ))}
+      {[0.48, 0.94].map((x, i) => (
+        <group key={x}>
+          <B p={[x, 0.012, -0.32]} s={[0.1, 0.06, 0.1]} c="#a8a29e" />
+          <Cyl p={[x, 0.07, -0.32]} r={0.04} h={0.04} c={PRIDE[i * 3 + 1]} />
+        </group>
+      ))}
+      <Tree p={[0.72, 0.012, -0.3]} s={0.75} />
     </>
   ),
 
@@ -1069,7 +1135,7 @@ export const CATALOG_HEIGHT: Record<string, number> = {
   small_factory: 0.8, warehouse: 0.6, distribution: 0.8,
   police: 0.55, hospital: 1.6, city_hall: 1.9,
   school: 0.7, high_school: 0.7, university: 2.0, library: 0.7,
-  community: 0.75, pool: 0.3, gym: 0.6, museum: 0.8, golf: 0.6, stadium: 1.8, zoo: 0.6,
+  advocacy_center: 0.95, community: 0.75, pool: 0.3, gym: 0.6, museum: 0.8, golf: 0.6, stadium: 1.8, zoo: 0.6,
   soccer_field: 0.4, beach: 0.5, amusement_park: 1.6,
   welcome_arch: 0.8, clock_tower: 1.95, fountain: 0.75, founders_statue: 1.2, observation_tower: 3.9, crystal_spire: 3.5,
   gas_station: 0.6, bus_station: 0.45, parking: 0.6, airport: 1.3, monument: 1.6,

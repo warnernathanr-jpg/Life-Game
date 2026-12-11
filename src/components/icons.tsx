@@ -2,6 +2,7 @@
 // Use these instead of emojis. Icons are decorative (aria-hidden) unless given a label.
 import {
   Award,
+  Rainbow,
   Umbrella,
   FerrisWheel,
   TowerControl,
@@ -168,6 +169,7 @@ const BUILDING: Record<string, LucideIcon> = {
   fire_station: Flame,
   hospital: Hospital,
   clinic: Stethoscope,
+  advocacy_center: Rainbow,
   // Knowledge
   school: School,
   high_school: Backpack,
