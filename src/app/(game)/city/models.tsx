@@ -17,6 +17,8 @@ const TENT = new THREE.ConeGeometry(0.5, 1, 8);
 const OCTA = new THREE.OctahedronGeometry(0.5, 0);
 const DISC = new THREE.CylinderGeometry(0.5, 0.5, 1, 24);
 const MARK_WHITE = new THREE.MeshBasicMaterial({ color: "#ffffff" });
+/** Never drawn: a rounded lake end's water is part of the pond surface; this only catches taps on its tile. */
+const HIT_ONLY = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
 
 const materials = new Map<string, THREE.MeshStandardMaterial>();
 export function mat(color: string, opts: { metal?: boolean; flat?: boolean } = {}) {
@@ -469,6 +471,8 @@ function Model({ typeId, seed, join }: { typeId: string; seed: number; join?: { 
       );
     case "tree":
       return <TreeTile seed={seed} />;
+    case "lake_round":
+      return <mesh geometry={BOX} material={HIT_ONLY} position={[0, 0.02, 0]} scale={[0.96, 0.04, 0.96]} />;
     case "clinic":
       return (
         <>

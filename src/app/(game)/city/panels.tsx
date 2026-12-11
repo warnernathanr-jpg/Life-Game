@@ -81,7 +81,7 @@ export function Effects({ t }: { t: BuildingTypeRow }) {
   if (t.population) parts.push({ text: `+${t.population}`, Icon: Users, label: "residents" });
   if (t.jobs) parts.push({ text: `+${t.jobs}`, Icon: Briefcase, label: "jobs" });
   if (t.happiness) parts.push({ text: `${t.happiness > 0 ? "+" : "−"}${Math.abs(t.happiness)}`, Icon: Smile, label: "happiness", bad: t.happiness < 0 });
-  if (t.category !== "road" && t.category !== "landscape" && !controlByType(t.id)) parts.push({ text: sizeText(t), label: "lot size" });
+  if (t.category !== "road" && (t.category !== "landscape" || t.id === "lake_round") && !controlByType(t.id)) parts.push({ text: sizeText(t), label: "lot size" });
   return (
     <span className="flex flex-wrap gap-1">
       {parts.map((p) => (
@@ -205,6 +205,7 @@ export function SelectedPanel({
   pending,
   warning,
   canRotate,
+  rotateLabel,
   onRotate,
   upgrade,
   onUpgrade,
@@ -224,6 +225,8 @@ export function SelectedPanel({
   pending: boolean;
   warning?: string;
   canRotate: boolean;
+  /** Button text when it isn't about roads (a rounded lake end). */
+  rotateLabel?: string;
   onRotate: () => void;
   /** Next step for this building, with its price difference and why it can't be done yet (if so). */
   upgrade?: { to: BuildingTypeRow; cost: number; blocked?: string };
@@ -391,7 +394,7 @@ export function SelectedPanel({
       <div className="mt-4 grid grid-cols-2 gap-2">
         {canRotate && (
           <button type="button" className="btn-secondary col-span-2" disabled={pending} onClick={onRotate}>
-            ⟳ Rotate to face the other road
+            {rotateLabel ? `⟳ ${rotateLabel}` : "⟳ Rotate to face the other road"}
           </button>
         )}
         {canTurn && (

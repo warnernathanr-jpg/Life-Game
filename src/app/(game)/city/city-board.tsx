@@ -82,6 +82,7 @@ import {
   type Lot,
   type Tile,
 } from "@/lib/roads";
+import { LAKE_ROUND, nextRoundFacing, roundFacing, waterSet } from "@/lib/lakes";
 import { startMusic, stopMusic } from "@/lib/music";
 import { playSfx, type Sfx } from "@/lib/sfx";
 import type { TutorialState } from "@/lib/tutorial";
@@ -896,7 +897,7 @@ export function CityBoard(props: {
   }
 
   function rotate(b: (typeof lots)[number]) {
-    const next = nextFacing(b, roads);
+    const next = b.type_id === LAKE_ROUND ? nextRoundFacing(roundFacing(b, waterSet(lots))) : nextFacing(b, roads);
     if (!next) return;
     start(async () => {
       const r = await setFacing(b.id, next);
@@ -1381,16 +1382,18 @@ export function CityBoard(props: {
             ].filter(Boolean).join(" ") || undefined
       }
       canRotate={
-        selectedType?.category !== "landscape" &&
-        selectedType?.category !== "road" &&
-        nextFacing(selected, roads) !== null
+        selectedType?.id === LAKE_ROUND ||
+        (selectedType?.category !== "landscape" &&
+          selectedType?.category !== "road" &&
+          nextFacing(selected, roads) !== null)
       }
+      rotateLabel={selectedType?.id === LAKE_ROUND ? "Rotate (turn the round end)" : undefined}
       onRotate={() => rotate(selected)}
       upgrade={upgradeInfo(selected)}
       onUpgrade={() => upgrade(selected)}
       canMove={
         selectedType?.category !== "road" &&
-        selectedType?.category !== "landscape"
+        (selectedType?.category !== "landscape" || selectedType.id === LAKE_ROUND)
       }
       canTurn={
         !!selectedType &&
