@@ -119,10 +119,10 @@ export const TrafficLightIcon = createLucideIcon("traffic-light", [
   ["circle", { cx: "12", cy: "13", r: "1.2", key: "g" }],
   ["path", { d: "M12 17v5", key: "pole" }],
 ]);
-/** Rounded lake end: a half circle of water with a ripple. */
+/** Rounded lake corner: a quarter circle of water with a ripple. */
 export const LakeRoundIcon = createLucideIcon("lake-round", [
-  ["path", { d: "M3 6h18v4a9 9 0 0 1-18 0z", key: "shape" }],
-  ["path", { d: "M8 11c1.3-.8 2.7-.8 4 0s2.7.8 4 0", key: "ripple" }],
+  ["path", { d: "M3 3h18A18 18 0 0 1 3 21z", key: "shape" }],
+  ["path", { d: "M6 9c1.3-.8 2.7-.8 4 0s2.7.8 4 0", key: "ripple" }],
 ]);
 /** Bridge: a road deck over water. */
 export const BridgeRoadIcon = createLucideIcon("bridge-road", [
