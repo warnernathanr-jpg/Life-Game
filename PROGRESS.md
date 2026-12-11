@@ -959,6 +959,11 @@ _Last updated: 2026-11-28_
   session; `am_admin()` shows the link. Migration `20261128190000_admin.sql` (applied live). 6 pgTAP tests (`admin.test.sql`,
   395 total; the local `auth.users` stand-in now has `created_at` / `last_sign_in_at`).
 
+- **Desktop click-and-drag fixed** (2026-12-11): dragging the map with a mouse did nothing (no pan, no rotate). The `MapControls`
+  `onChange` was a new function every render, and drei reconnects the controls when it changes, which dropped the drag as soon as
+  the hover tile changed. It's now a stable `useCallback` (`keepOverCity` in `city-3d.tsx`). Checked in headless Chrome at 1280px:
+  left-drag pans, right-drag rotates.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
