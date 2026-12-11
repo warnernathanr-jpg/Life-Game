@@ -119,7 +119,7 @@ export function computeLayer(
       // A value for every land tile (not roads), from nearby polluters and nice things.
       const polluters = buildings.filter((l) => POLLUTERS[l.type_id]);
       const nice = buildings.filter((l) => RECREATION_IDS.has(l.type_id) || l.type_id === "monument");
-      const water = lots.filter((l) => l.type_id === "water");
+      const water = lots.filter((l) => l.type_id === "water" || l.type_id === "lake_round");
       const trees = lots.filter((l) => l.type_id === "tree");
       const roads = new Set(lots.filter((l) => isRoadType(l.type_id)).map((l) => key(l.x, l.y)));
       const out: LayerCell[] = [];

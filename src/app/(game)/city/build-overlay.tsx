@@ -97,7 +97,7 @@ export function BuildOverlay({
                     ) : (
                       <span className={`text-xs font-bold ${short ? "text-bad" : "text-coin"}`}>
                         <CoinIcon className="size-3.5" /> {formatCoins(t.cost)}
-                        {(t.category === "road" || t.category === "landscape") && !controlByType(t.id) ? " / tile" : ""}
+                        {(t.category === "road" || t.category === "landscape") && t.id !== "lake_round" && !controlByType(t.id) ? " / tile" : ""}
                       </span>
                     )}
                     {t.category !== "road" && t.category !== "landscape" && !controlByType(t.id) && <span className="text-[11px] text-muted">{sizeText(t)}</span>}

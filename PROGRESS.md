@@ -959,6 +959,15 @@ _Last updated: 2026-11-28_
   session; `am_admin()` shows the link. Migration `20261128190000_admin.sql` (applied live). 6 pgTAP tests (`admin.test.sql`,
   395 total; the local `auth.users` stand-in now has `created_at` / `last_sign_in_at`).
 
+### 68. Rounded lake ends (2026-12-11)
+- **Rounded Lake End** (Landscape, 8 coins, 1x1): a half circle of water placed like a building. Its flat edge faces the pond
+  beside it automatically (north, east, south, west order) and **Rotate** in its panel turns it a quarter turn (saved with
+  `set_building_facing`); it can be moved. The water is part of the pond's surface (same shader, shallows follow the curve)
+  with a grassy bank, rocks and reeds along the curve and no bank where it joins the pond (`src/lib/lakes.ts`, `Water` in
+  `city-3d.tsx`). Counts toward land value like water.
+- Migration `20261211000000_lake_round.sql` (`lake_round` type; `buy_building` / `move_building` accept it, other landscape
+  stays painted; applied live). 7 pgTAP tests (`lake_round.test.sql`), 3 unit tests (`lakes.test.ts`).
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
