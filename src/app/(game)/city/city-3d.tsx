@@ -577,6 +577,23 @@ function CameraRig({
     [camera, invalidate, reset],
   );
 
+  // Keep the view over the city. Must stay the same function between renders: drei reconnects the controls whenever
+  // onChange changes, which drops the mouse drag in progress (the map re-renders as the pointer crosses tiles, so a
+  // desktop click-and-drag stopped after the first tile).
+  const keepOverCity = useCallback(() => {
+    const t = controls.current?.target;
+    if (!t) return;
+    const margin = Math.max(4, worldOffset(size));
+    const clamped = t.clone();
+    clamped.x = THREE.MathUtils.clamp(t.x, -margin, size + margin);
+    clamped.z = THREE.MathUtils.clamp(t.z, -margin, size + margin);
+    clamped.y = 0;
+    if (!clamped.equals(t)) {
+      camera.position.add(clamped.clone().sub(t));
+      t.copy(clamped);
+    }
+  }, [camera, size]);
+
   return (
     <MapControls
       ref={controls}
@@ -589,20 +606,7 @@ function CameraRig({
       maxDistance={Math.max(size * 2.6 + 10, MAX_CITY_SIZE * 1.4)}
       minPolarAngle={0.15}
       maxPolarAngle={Math.PI / 2.25}
-      onChange={() => {
-        // Keep the view over the city.
-        const t = controls.current?.target;
-        if (!t) return;
-        const margin = Math.max(4, worldOffset(size));
-        const clamped = t.clone();
-        clamped.x = THREE.MathUtils.clamp(t.x, -margin, size + margin);
-        clamped.z = THREE.MathUtils.clamp(t.z, -margin, size + margin);
-        clamped.y = 0;
-        if (!clamped.equals(t)) {
-          camera.position.add(clamped.clone().sub(t));
-          t.copy(clamped);
-        }
-      }}
+      onChange={keepOverCity}
     />
   );
 }

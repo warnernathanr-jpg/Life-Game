@@ -968,6 +968,11 @@ _Last updated: 2026-11-28_
 - Migration `20261211000000_lake_round.sql` (`lake_round` type; `buy_building` / `move_building` accept it, other landscape
   stays painted; applied live). 7 pgTAP tests (`lake_round.test.sql`), 3 unit tests (`lakes.test.ts`).
 
+- **Desktop click-and-drag fixed** (2026-12-11): dragging the map with a mouse did nothing (no pan, no rotate). The `MapControls`
+  `onChange` was a new function every render, and drei reconnects the controls when it changes, which dropped the drag as soon as
+  the hover tile changed. It's now a stable `useCallback` (`keepOverCity` in `city-3d.tsx`). Checked in headless Chrome at 1280px:
+  left-drag pans, right-drag rotates.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
