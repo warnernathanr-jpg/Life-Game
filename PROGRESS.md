@@ -1109,6 +1109,15 @@ _Last updated: 2026-12-12_
 - `B` takes `wall` to use the building's wall material on fixed-color walls (fire station brick, police / bank stone). Fixed
   colors still give way to a picked color scheme.
 
+### 79. Realistic buildings, part 3: industry, schools, recreation and transport (2026-12-12)
+- Rebuilt models in `city/models-arch.tsx`: **Small Factory**, **Workshop** and **Manufacturing Plant** (sawtooth roofs with
+  north-light glazing, roll-up doors, banded chimneys; the plant gets silos and a pipe bridge), **Warehouse** and **Distribution
+  Center** (raised loading docks with bumpers, canopies, skylights, trucks, painted bay lines), **High School** (entrance block
+  with pediment and steps, windows all round, track with goals, flag), **Library** and **Museum** (columns with bases and
+  capitals, inscriptions, pediments, banners, planters), **Community Center** (gable, porch, sign, garden circle), **Gym**
+  (stepped roof, glass front with mullions, sign) **Bus Station** (platform canopy, benches, timetable) and **Parking Garage**
+  (deck edges, columns, cars on each level, stair tower with the P sign). New helpers: `RollDoor`, `Stack`, `Truck`.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
