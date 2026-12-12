@@ -3,7 +3,7 @@
 Where the project stands. Read with [PROJECT.md](./PROJECT.md) at the start of every session, and update this file
 when a piece of work is finished.
 
-_Last updated: 2026-11-28_
+_Last updated: 2026-12-12_
 
 ## Done
 
@@ -1000,6 +1000,27 @@ _Last updated: 2026-11-28_
   (recent iOS can end `position: fixed; bottom: 0` at the top of the home-indicator area). The bar now has a strip of its own
   color hanging below it (`after:` in `nav.tsx`), and in the home-screen app on phones the page background is the bar color
   (`globals.css`). Bar height and icon positions unchanged.
+
+### 72. Graphics upgrade: real shadows, sky and haze, post effects, fast big cities (2026-12-12)
+- **Shadows were barely drawn**: the sun's target isn't in the scene, so it aimed at (0, 0, 0), and the shadow camera's bounds
+  were set as props but its projection was never rebuilt (default ±5). `DayNight` now updates both. Daylight sun comes low from
+  the west-southwest so shadows fall away to the side of the default view; soft PCF shadows (radius 3), 4096 map (2048 on phones)
+  fitted to the city.
+- **Lighting and atmosphere** (`city/graphics.tsx`): a blue sky gradient (the 3D sky no longer follows the color theme), distance
+  haze that starts just past the city wherever the camera is, a faint image-based fill (`RoomEnvironment`, intensity 0.12),
+  weaker hemisphere fill and a stronger warm sun; tiled grass texture on the land and the forest beyond. The water shader is tone
+  mapped like everything else (colors retuned to look as before).
+- **Batched buildings**: every static building mesh is drawn as one `InstancedMesh` per (geometry, material), rebuilt when `lots`
+  changes; the originals stay invisible in the scene so taps still find buildings (three's raycaster ignores `visible`).
+  Animated parts (zoo animals, fountain water, park rides, airplanes) and markers sit under `userData.noBatch` groups. A generated
+  50x50 city (1,713 lots): ~31,800 → ~460 draw calls a frame; rebuild ~20 ms (the React re-render costs more).
+- **Post-processing** (`@react-three/postprocessing`): ambient occlusion (N8AO, half res), light bloom, tilt-shift, ACES tone
+  mapping (renderer tone mapping off meanwhile), slight desaturation and contrast, vignette, SMAA. **Settings → City graphics**:
+  Auto (default), High, Standard (`src/lib/graphics.ts`, `lifecity.gfx`). Auto measures the frame rate during the first ~2.5 s
+  of continuous animation; under 40 fps the effects go off and the device is remembered (`lifecity.gfx.auto`).
+- Checked with a generated city in headless Chrome (software WebGL) at 390px and 1100px: renders, taps select the building
+  under the pointer with batching on, add/remove rebuilds the batch, auto mode falls back on a slow renderer. Not checked on a
+  real phone GPU. The render harness used (no database) is in project files `graphics/rig/`.
 
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate

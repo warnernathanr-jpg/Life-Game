@@ -10,8 +10,6 @@ import * as THREE from "three";
 import { THEME_EVENT } from "@/lib/themes";
 import { isRoadType, roadShape, type Lot } from "@/lib/roads";
 import { mat, PALETTE } from "./models";
-import { NEW_LIGHT, LOOK } from "./look";
-const FIX_SHADOWS = LOOK !== "classic" && LOOK !== "fast";
 
 /** 1 in full daylight, 0 at night: dawn 5:30–7:00, dusk 18:00–19:30 (minutes since midnight). */
 export function daylight(minutes: number): number {
@@ -35,7 +33,6 @@ const LAMPS = ["#fef3c7"];
 export const TAIL_COLOR = "#c81e1e";
 const NIGHT_SKY = new THREE.Color("#0b1230");
 const WARM = new THREE.Color("#ffd27a");
-const SUN_DAY = new THREE.Color("#ffffff");
 const SUN_WARM = new THREE.Color("#fff1dc");
 const SUN_GOLD = new THREE.Color("#ffb067");
 const MOON = new THREE.Color("#9db4ff");
@@ -94,26 +91,24 @@ export function DayNight({ minutes, size }: { minutes: number; size: number }) {
   const angle = Math.PI * t;
   const c = size / 2;
   const sunPos: [number, number, number] =
-    NEW_LIGHT && day > 0.99 ? [c - size * 0.5 - 6, 4 + size * 0.27, c + size * 0.15] : day > 0 ? [c + Math.cos(angle) * (size * 0.6 + 8), 6 + Math.sin(angle) * 16, c - 6] : [c - 8, 16, c + 4];
+    day > 0.99 ? [c - size * 0.5 - 6, 4 + size * 0.27, c + size * 0.15] : day > 0 ? [c + Math.cos(angle) * (size * 0.6 + 8), 6 + Math.sin(angle) * 16, c - 6] : [c - 8, 16, c + 4];
 
   useLayoutEffect(() => {
     const night = 1 - day;
     gl.setClearColor(new THREE.Color(themeSky).lerp(NIGHT_SKY, night * 0.85));
     if (hemi.current) {
-      hemi.current.intensity = NEW_LIGHT ? 0.2 + 0.2 * day : 0.55 + 0.55 * day;
+      hemi.current.intensity = 0.2 + 0.2 * day;
       hemi.current.color.copy(SKY_NIGHT).lerp(SKY_DAY, day);
       hemi.current.groundColor.copy(GROUND_NIGHT).lerp(GROUND_DAY, day);
     }
     if (sun.current) {
       // The light's target isn't in the scene, so its matrix must be updated by hand or the sun aims at (0, 0, 0).
-      if (FIX_SHADOWS) {
-        sun.current.target.position.set(size / 2, 0, size / 2);
-        sun.current.target.updateMatrixWorld();
-        // Same for the shadow camera's bounds: set as props, but only used once the projection is rebuilt.
-        sun.current.shadow.camera.updateProjectionMatrix();
-      }
-      sun.current.intensity = day > 0 ? (NEW_LIGHT ? 0.5 + 2.1 * day : 0.45 + 1.15 * day) : 0.45;
-      sun.current.color.copy(day > 0 ? (NEW_LIGHT ? SUN_WARM : SUN_DAY).clone().lerp(SUN_GOLD, gold) : MOON);
+      sun.current.target.position.set(size / 2, 0, size / 2);
+      sun.current.target.updateMatrixWorld();
+      // Same for the shadow camera's bounds: set as props, but only used once the projection is rebuilt.
+      sun.current.shadow.camera.updateProjectionMatrix();
+      sun.current.intensity = day > 0 ? 0.5 + 2.1 * day : 0.45;
+      sun.current.color.copy(day > 0 ? SUN_WARM.clone().lerp(SUN_GOLD, gold) : MOON);
     }
     setGlow(night);
     invalidate();
@@ -127,14 +122,14 @@ export function DayNight({ minutes, size }: { minutes: number; size: number }) {
         position={sunPos}
         intensity={1.6}
         castShadow
-        shadow-mapSize={typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches ? (NEW_LIGHT ? [2048, 2048] : [1024, 1024]) : NEW_LIGHT ? [4096, 4096] : [2048, 2048]}
-        shadow-camera-left={NEW_LIGHT ? -size * 0.78 : -size}
-        shadow-camera-right={NEW_LIGHT ? size * 0.78 : size}
-        shadow-camera-top={NEW_LIGHT ? size * 0.78 : size}
-        shadow-camera-bottom={NEW_LIGHT ? -size * 0.78 : -size}
-        shadow-normalBias={NEW_LIGHT ? 0.02 : 0}
-        shadow-radius={NEW_LIGHT ? 3 : 1}
-        shadow-camera-far={NEW_LIGHT ? size * 2.5 + 60 : 80}
+        shadow-mapSize={typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches ? [2048, 2048] : [4096, 4096]}
+        shadow-camera-left={-size * 0.78}
+        shadow-camera-right={size * 0.78}
+        shadow-camera-top={size * 0.78}
+        shadow-camera-bottom={-size * 0.78}
+        shadow-normalBias={0.02}
+        shadow-radius={3}
+        shadow-camera-far={size * 2.5 + 60}
         shadow-bias={-0.0005}
         target-position={[c, 0, c]}
       />
