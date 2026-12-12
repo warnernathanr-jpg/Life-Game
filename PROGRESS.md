@@ -966,7 +966,7 @@ _Last updated: 2026-12-12_
   worked out live in `private.area_points()`, so changing a goal's area moves its points and deleting a goal removes them.
 - Goals page: "+25 coins and +25 Health points!" after a change, and the add form explains it; the Tasks page's Area points
   card mentions goals. The "Well-rounded" badge still counts task check-offs only.
-- Migration `20261212000000_goal_area_points.sql`. 7 pgTAP tests (`goal_area_points.test.sql`), run on local Postgres 16 with
+- Migration `20261212000000_goal_area_points.sql` (applied live 2026-12-12). 7 pgTAP tests (`goal_area_points.test.sql`), run on local Postgres 16 with
   pgTAP and a stand-in `auth` schema.
 
 ## Next steps
