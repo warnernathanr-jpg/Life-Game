@@ -1022,6 +1022,17 @@ _Last updated: 2026-12-12_
   under the pointer with batching on, add/remove rebuilds the batch, auto mode falls back on a slow renderer. Not checked on a
   real phone GPU. The render harness used (no database) is in project files `graphics/rig/`.
 
+### 73. Lake shores join the lawn everywhere (2026-12-12)
+- The grassy bank around ponds is one surface built by `lakeBanks()` (`src/lib/lake-banks.ts`, 4 unit tests) instead of boxes:
+  a strip along every edge where water meets lawn, mitred at outer corners (no overlap), a quarter circle at inner corners
+  (lawn poking into a pond, which used to leave a notch), and the curve of rounded lake corners. No bank where a road meets
+  the water, as before.
+- It starts with the lawn's own color and grass texture (same placement as the ground) and fades to a lusher green at the
+  water, lit like the flat lawn, so there is no visible join; it sits just above the water with a lawn-colored skirt down to
+  the ground. Rocks and reeds unchanged.
+- Water mesh: each quad is split along the diagonal through its deepest corner; at outer corners the other diagonal made a
+  triangle with all three corners on the shore, which painted a pale foam wedge past the bank.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
