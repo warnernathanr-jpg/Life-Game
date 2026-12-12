@@ -118,6 +118,21 @@ export function B({ p, s, c, metal, raw, geo, rot, roof, wall }: {
     <mesh geometry={geo ?? BOX} material={mat(c, { metal, surface })} position={[p[0], p[1] + s[1] / 2, p[2]]} rotation={rot} scale={s} castShadow receiveShadow />
   );
 }
+
+/** Glass double doors on a +z face at depth z: a light frame, dark glass, a centre bar and two pull handles. */
+export function GlassDoors({ x = 0, z, y, w, h }: { x?: number; z: number; y: number; w: number; h: number }) {
+  return (
+    <>
+      <B raw p={[x, y, z]} s={[w + 0.04, h + 0.025, 0.01]} c="#e2e8f0" />
+      <B raw p={[x, y, z + 0.006]} s={[w, h, 0.006]} c="#1f2937" />
+      <B raw p={[x, y, z + 0.01]} s={[0.012, h, 0.004]} c="#e2e8f0" />
+      {[-1, 1].map((sg) => (
+        <B key={sg} raw p={[x + sg * 0.025, y + h * 0.35, z + 0.012]} s={[0.006, h * 0.3, 0.006]} c="#ca8a04" />
+      ))}
+    </>
+  );
+}
+
 export function Roof({ p, s, c }: { p: V3; s: V3; c: string }) {
   return <mesh geometry={PYRAMID} material={mat(c, { roof: true })} position={[p[0], p[1] + s[1] / 2, p[2]]} scale={s} castShadow />;
 }

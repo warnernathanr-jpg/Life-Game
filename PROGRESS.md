@@ -1167,6 +1167,29 @@ _Last updated: 2026-12-12_
   fades them out before the far plane. `/dev-render?land=none` hides it.
 - Cost: about 4 draw calls and 120k–170k triangles more (roughly +30% on a small city). Not checked on a real phone.
 
+### 83. Building fixes from the owner's walk-through; bridges show their decks (2026-12-12)
+- **Homes**: the Suburban House and Luxury Home sit on the ground (no raised lawn slab); the Suburban House has a framed panel garage door,
+  its front windows and shutters stay inside the wall and clear of the portico, and its walk lines up with the moved door. The Luxury
+  Home lost its driveway pad and parked car, its door is centred with evenly spaced windows, and its garage door is framed. Townhouses
+  have no dormer ("attic vent"). The Duplex has no parked cars (a walk to each door instead of a full-width drive) and its middle
+  divider stops under the roof. The Apartment Building has no balconies; it and the High-Rise get a framed glass entrance with a
+  canopy (`Entrance` in `models-arch.tsx`) and a walk from the door to the street (`ROW_DOORS` in `lot-dressing.tsx`). The High-Rise
+  stands on a low paved forecourt (was a tall plinth with no way up) and its roof boxes, tank and antenna no longer overlap.
+- **Shops**: no sign band above the awning on the Convenience Store, Coffee Shop, Restaurant and Clothing Store; patio umbrellas clear
+  the awnings; the clothing store's flower boxes sit under the windows and the restaurant's windows lost the transom that clipped them;
+  every small shop's paving reaches its front wall (`SHOP_FRONTS`).
+- **Doors**: glass double doors (`GlassDoors` in `models.tsx`) on the Office Tower (with a walk), Hotel, Movie Theater, Shopping Mall
+  (with a canopy), Medical Clinic and Hospital (whose red banner is gone); City Hall gets a door, windows on every side and a step.
+- **Industry and services**: no banners on the Workshop, Warehouse and Distribution Center; the Warehouse and Distribution Center lost
+  the raised dock in front of their roll-up doors (doors at ground level) and got a door for people. The Manufacturing Plant's silos
+  no longer stand inside the building (piped to the side block). The Fire Station lost its sign over the bays (it overlapped the
+  windows) and got a door on the hose tower. The Bank's entablature and cornice now run over the whole hall, so the temple roof no
+  longer floats over a gap at the back.
+- **Bridges**: since roads were lowered flush with the ground (section 80), bridge decks sat under the water surface and only the
+  railings showed. Bridge tiles now leave out the water, the deck covers the whole tile with the parapets on its edges, a crossing on a
+  bridge leaves its sides open to the cross road, and dirt-road bridges have a wooden deck.
+- Before/after pictures: project files `graphics/fixes/`.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).

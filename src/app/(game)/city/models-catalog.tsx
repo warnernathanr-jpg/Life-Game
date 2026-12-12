@@ -5,7 +5,7 @@
 // seed), so the same building always looks the same. Nothing here runs at import time (models.tsx imports this file).
 import { useMemo, type ReactNode } from "react";
 import * as THREE from "three";
-import { B, BOX, Cyl, PALETTE, PYRAMID, Roof, Tree, colorsFor, mat, pick } from "./models";
+import { B, BOX, Cyl, GlassDoors, PALETTE, PYRAMID, Roof, Tree, colorsFor, mat, pick } from "./models";
 
 /** A two-sided roof along x (ridge in the middle), w × d, with its eaves at height y. */
 function SlopedRoof({ x, z, y, w, d, c }: { x: number; z: number; y: number; w: number; d: number; c: string }) {
@@ -278,35 +278,38 @@ const MODELS: Record<string, Maker> = {
   ),
   luxury: (p) => (
     <>
-      <Plot w={2} d={2} />
       {/* Two-storey main house toward the front, with a garage wing; the back yard has the pool. */}
       <B p={[-0.25, 0, 0]} s={[1.0, 0.55, 0.7]} c={p.wall} />
       <B p={[0.5, 0, -0.05]} s={[0.5, 0.36, 0.6]} c={p.trim} />
       <B p={[-0.25, 0.55, 0]} s={[1.06, 0.05, 0.76]} c={p.roof} />
       <B p={[0.5, 0.36, -0.05]} s={[0.56, 0.05, 0.66]} c={p.roof} />
-      {/* Front: door with a little porch roof, windows on both floors, garage door. */}
-      <B p={[-0.45, 0, 0.351]} s={[0.14, 0.27, 0.02]} c={p.door} />
-      <B p={[-0.45, 0.29, 0.39]} s={[0.24, 0.025, 0.1]} c={p.roof} />
-      {[-0.65, -0.2, 0.05].map((x) => (
-        <B key={`g${x}`} p={[x, 0.1, 0.351]} s={[0.16, 0.14, 0.02]} c={WIN} />
+      {/* Front: door in the middle under a porch roof, windows evenly spaced on both floors, a framed garage door. */}
+      <B p={[-0.25, 0, 0.351]} s={[0.13, 0.25, 0.02]} c={p.door} />
+      <B p={[-0.25, 0.28, 0.4]} s={[0.24, 0.025, 0.1]} c={p.roof} />
+      {[-0.62, -0.44, -0.06, 0.12].map((x) => (
+        <B key={`g${x}`} p={[x, 0.09, 0.351]} s={[0.13, 0.14, 0.02]} c={WIN} />
       ))}
-      {[-0.65, -0.45, -0.2, 0.05].map((x) => (
-        <B key={`u${x}`} p={[x, 0.36, 0.351]} s={[0.14, 0.12, 0.02]} c={WIN} />
+      {[-0.62, -0.44, -0.25, -0.06, 0.12].map((x) => (
+        <B key={`u${x}`} p={[x, 0.35, 0.351]} s={[0.12, 0.13, 0.02]} c={WIN} />
       ))}
-      <B p={[0.5, 0, 0.251]} s={[0.36, 0.26, 0.02]} c="#e5e7eb" />
+      <B p={[0.5, 0, 0.252]} s={[0.36, 0.25, 0.008]} c="#f5f5f4" />
+      <B p={[0.5, 0.008, 0.256]} s={[0.32, 0.225, 0.006]} c="#e7e5e4" />
+      {[0.06, 0.115, 0.17].map((y) => (
+        <B key={`gd${y}`} p={[0.5, y, 0.26]} s={[0.32, 0.004, 0.003]} c="#a8a29e" />
+      ))}
       {/* Side and back windows. */}
       {[-0.15, 0.15].map((z) => (
-        <B key={`s${z}`} p={[-0.751, 0.32, z]} s={[0.02, 0.12, 0.14]} c={WIN} />
+        <B key={`s${z}`} p={[-0.751, 0.35, z]} s={[0.02, 0.13, 0.12]} c={WIN} />
       ))}
       {[-0.55, -0.25, 0.05].map((x) => (
-        <B key={`b${x}`} p={[x, 0.32, -0.351]} s={[0.14, 0.12, 0.02]} c={WIN} />
+        <B key={`b${x}`} p={[x, 0.35, -0.351]} s={[0.12, 0.13, 0.02]} c={WIN} />
       ))}
       <B p={[-0.25, 0, -0.38]} s={[0.3, 0.012, 0.06]} c="#d6d3d1" />
       {/* Back yard: pool with a paved surround and two loungers. */}
-      <B p={[0.3, 0.02, -0.72]} s={[0.86, 0.012, 0.42]} c="#e7e5e4" />
-      <B p={[0.3, 0.03, -0.72]} s={[0.66, 0.01, 0.28]} c="#38bdf8" />
+      <B p={[0.3, 0, -0.72]} s={[0.86, 0.012, 0.42]} c="#e7e5e4" />
+      <B p={[0.3, 0.008, -0.72]} s={[0.66, 0.01, 0.28]} c="#38bdf8" />
       {[0.82, 0.92].map((x) => (
-        <B key={`l${x}`} p={[x - 0.1, 0.032, -0.72]} s={[0.06, 0.02, 0.18]} c="#f8fafc" />
+        <B key={`l${x}`} p={[x - 0.1, 0.012, -0.72]} s={[0.06, 0.02, 0.18]} c="#f8fafc" />
       ))}
       <Tree p={[-0.75, 0, -0.72]} s={1.0} crown="#16a34a" />
       <Tree p={[-0.4, 0, -0.82]} s={0.8} crown="#22c55e" />
@@ -434,6 +437,9 @@ const MODELS: Record<string, Maker> = {
       <B p={[-0.9, 0, 0.611]} s={[0.5, 0.4, 0.02]} c={WIN} />
       <B p={[0.9, 0, 0.611]} s={[0.5, 0.4, 0.02]} c={WIN} />
       <B p={[0, 0.55, 0.64]} s={[1.1, 0.16, 0.04]} c={p.accent} />
+      {/* Entrance: glass doors in the middle of the shop front under a canopy. */}
+      <GlassDoors z={0.622} y={0} w={0.36} h={0.27} />
+      <B p={[0, 0.31, 0.72]} s={[0.6, 0.025, 0.2]} c={DARK} />
     </>
   ),
 
@@ -513,6 +519,29 @@ const MODELS: Record<string, Maker> = {
       {Array.from({ length: 6 }, (_, i) => (
         <Cyl key={i} p={[-0.5 + i * 0.2, 0.1, 0.2]} r={0.04} h={0.6} c="#fafaf9" />
       ))}
+      {/* Doors and windows behind the columns, windows on the sides and back, a step up to the platform. */}
+      <B p={[0, 0.1, 0.151]} s={[0.14, 0.32, 0.02]} c="#713f12" />
+      <B p={[0, 0.44, 0.151]} s={[0.12, 0.14, 0.02]} c={WIN} />
+      {[-0.4, -0.2, 0.2, 0.4].map((x) => (
+        <group key={`f${x}`}>
+          <B p={[x, 0.18, 0.151]} s={[0.1, 0.16, 0.02]} c={WIN} />
+          <B p={[x, 0.44, 0.151]} s={[0.1, 0.14, 0.02]} c={WIN} />
+        </group>
+      ))}
+      {[-0.5, -0.25, 0].map((z) => (
+        <group key={`s${z}`}>
+          {[-1, 1].map((sg) => (
+            <group key={sg}>
+              <B p={[sg * 0.651, 0.18, z]} s={[0.02, 0.16, 0.1]} c={WIN} />
+              <B p={[sg * 0.651, 0.44, z]} s={[0.02, 0.14, 0.1]} c={WIN} />
+            </group>
+          ))}
+        </group>
+      ))}
+      {[-0.45, -0.15, 0.15, 0.45].map((x) => (
+        <B key={`b${x}`} p={[x, 0.3, -0.651]} s={[0.1, 0.16, 0.02]} c={WIN} />
+      ))}
+      <B p={[0, 0.02, 0.38]} s={[0.5, 0.04, 0.08]} c="#e7e5e4" />
       {/* Roof over the hall (back at -0.65) and the portico columns (front at about 0.24), centred between them. */}
       <Roof p={[0, 0.72, -0.2]} s={[1.4, 0.22, 1.0]} c={p.roof} />
       <B p={[0, 0.72, -0.25]} s={[0.36, 0.7, 0.36]} c="#f5f5f4" />

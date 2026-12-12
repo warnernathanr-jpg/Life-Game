@@ -19,10 +19,17 @@ const HOUSES = new Set(["small_cottage", "cottage", "suburban", "luxury"]);
 const HOUSE_LAYOUT: Record<string, { front: number; door: number; drive: boolean; lawn?: boolean }> = {
   small_cottage: { front: 0.21, door: -0.08, drive: false },
   cottage: { front: 0.25, door: -0.1, drive: false },
-  suburban: { front: 0.17, door: -0.14, drive: false, lawn: true },
-  luxury: { front: 0.36, door: -0.45, drive: true, lawn: true },
+  suburban: { front: 0.17, door: -0.11, drive: false },
+  luxury: { front: 0.36, door: -0.25, drive: false },
 };
-const ROWS = new Set(["house", "apartments", "highrise"]);
+/** Townhouse, apartment and high-rise entrances (lot frame): the front walk runs from the door straight to the street. */
+const ROW_DOORS: Record<string, { x: number; front: number; w: number }> = {
+  house: { x: -0.12, front: 0.37, w: 0.12 },
+  apartments: { x: 0, front: 0.67, w: 0.28 },
+  highrise: { x: 0, front: 0.57, w: 0.32 },
+};
+/** Where each small shop's front wall is, so its paved forecourt reaches the building. */
+const SHOP_FRONTS: Record<string, number> = { corner_shop: 0.26, cafe: 0.15, restaurant: 0.25, clothing: 0.25 };
 const INDUSTRY = new Set(["factory", "small_factory", "warehouse", "workshop", "distribution"]);
 const SMALL_SHOPS = new Set(["corner_shop", "cafe", "restaurant", "clothing", "bank"]);
 const BIG_SHOPS = new Set(["office", "cinema", "hotel", "mall"]);
@@ -148,8 +155,6 @@ export function LotDressing({ typeId, seed, lw, ld }: { typeId: string; seed: nu
         <Slab x={0} z={hz - 0.1} w={lw - 0.06} d={0.18} c={DRIVEWAY} y={0.024} />
         {typeId === "duplex" && (
           <>
-            {r() < 0.75 && <Car p={[-hx * 0.5, 0.008, hz - 0.1]} c={pickOf(CARS)} along="x" />}
-            {r() < 0.75 && <Car p={[hx * 0.5, 0.008, hz - 0.1]} c={pickOf(CARS)} along="x" />}
             <Bush p={[-hx + 0.08, 0, -hz + 0.09]} r={0.07} c={pickOf(BUSH)} />
             <Bush p={[hx - 0.08, 0, -hz + 0.09]} r={0.07} c={pickOf(BUSH)} />
           </>
@@ -186,10 +191,11 @@ export function LotDressing({ typeId, seed, lw, ld }: { typeId: string; seed: nu
     );
   }
 
-  if (ROWS.has(typeId)) {
+  const row = ROW_DOORS[typeId];
+  if (row) {
     return (
       <>
-        <Slab x={0} z={hz - 0.08} w={Math.min(0.5, lw * 0.4)} d={0.14} c={PAVING} />
+        <Slab x={row.x} z={(row.front + hz) / 2} w={row.w} d={hz - row.front} c={PAVING} />
         <Bush p={[-hx + 0.12, 0, hz - 0.07]} r={0.04} c={pickOf(BUSH)} />
         <Bush p={[hx - 0.12, 0, hz - 0.07]} r={0.04} c={pickOf(BUSH)} />
       </>
@@ -236,7 +242,7 @@ export function LotDressing({ typeId, seed, lw, ld }: { typeId: string; seed: nu
     }
     return (
       <>
-        <Slab x={0} z={hz - 0.07} w={lw - 0.02} d={0.14} c={PAVING} />
+        <Slab x={0} z={((SHOP_FRONTS[typeId] ?? hz - 0.14) + hz) / 2} w={lw - 0.02} d={hz - (SHOP_FRONTS[typeId] ?? hz - 0.14)} c={PAVING} />
         {props}
       </>
     );
@@ -246,6 +252,7 @@ export function LotDressing({ typeId, seed, lw, ld }: { typeId: string; seed: nu
     // Big shops already have their own parking; add lamp posts and planters at the front corners.
     return (
       <>
+        {typeId === "office" && <Slab x={0} z={(0.81 + hz) / 2} w={0.3} d={hz - 0.81} c={PAVING} y={0.02} />}
         <Lamp p={[-hx + 0.05, 0.02, hz - 0.05]} />
         <Lamp p={[hx - 0.05, 0.02, hz - 0.05]} />
         <Planter p={[-hx + 0.15, 0.02, hz - 0.06]} c={pickOf(BUSH)} />
