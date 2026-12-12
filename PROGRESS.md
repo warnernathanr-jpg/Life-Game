@@ -1133,6 +1133,9 @@ _Last updated: 2026-12-12_
 - **Fix (2026-12-12)**: gable roofs on the rebuilt homes looked detached: the shared prism under them was wound inside out, so its
   gable-end triangles were culled and you could see under the roof. Forest trees past the edge had trunks too short for the new
   crowns (crowns floated); trunks now reach into them, and tile trees' crowns sit a little lower.
+- **Starter homes' fronts** (2026-12-12, owner's request): the Small Cottage and Starter House have no driveway pad any more; every
+  house's front walk lines up with its door (`HOUSE_LAYOUT` in `lot-dressing.tsx`), and the front bush sits in the corner away from
+  the door instead of in front of it.
 
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
