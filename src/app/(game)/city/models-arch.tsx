@@ -19,7 +19,9 @@ const BRICK = "#8a4b3a";
 const PRISM = (() => {
   const a = [-0.5, -0.5, -0.5], b = [-0.5, -0.5, 0.5], c = [-0.5, 0.5, 0];
   const d = [0.5, -0.5, -0.5], e = [0.5, -0.5, 0.5], f = [0.5, 0.5, 0];
-  const tris = [a, c, b, d, e, f, a, b, e, a, e, d, b, c, f, b, f, e, a, d, f, a, f, c];
+  // Wound counter-clockwise seen from outside (the first version was inside out, so the gable ends were culled and
+  // the roof looked detached from the walls).
+  const tris = [a, b, c, d, f, e, a, e, b, a, d, e, b, f, c, b, e, f, a, f, d, a, c, f];
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(tris.flat(), 3));
   g.computeVertexNormals();
