@@ -1157,6 +1157,14 @@ _Last updated: 2026-12-12_
   trees or water, bulldozing, putting up road controls or moving the city, and is hidden otherwise (`GRID_MODES` in
   `city-board.tsx`).
 
+### 82. Rolling hills around the world (2026-12-12)
+- The 50x50 world no longer floats as a square with a soil edge: it sits in **rolling wooded hills** that start low at the
+  world's edge and rise and fade into the haze (`city/surroundings.tsx`, the owner's pick of mountains / hills / coast mockups).
+  One height-field mesh (a grid stretched outward to ±1,050, about 2 units a segment near the world) with the lawn's grass
+  texture over vertex colors, plus about 1,100 instanced trees on the near slopes. Its own haze keeps far ridges readable and
+  fades them out before the far plane. `/dev-render?land=none` hides it.
+- Cost: about 4 draw calls and 120k–170k triangles more (roughly +30% on a small city). Not checked on a real phone.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
