@@ -6,12 +6,60 @@
 import { createContext } from "react";
 import * as THREE from "three";
 
-/** True inside a building model: its boxes get surface detail and framed windows / doors. */
-export const BuildingSurfaces = createContext(false);
+/** Materials ("mat") and detailed models ("arch") are on; a local /dev-render?real=… can switch them for comparison shots. */
+export const REAL: string =
+  (typeof window !== "undefined" && window.location.pathname.startsWith("/dev-render")
+    ? new URLSearchParams(window.location.search).get("real")
+    : null) ?? "mat-arch";
+export const REAL_MAT = REAL.includes("mat");
+export const REAL_ARCH = REAL.includes("arch");
+
+export type WallKind = "siding" | "brick" | "stucco" | "stone" | "concrete" | "metal";
+
+/** What a building model's boxes look like: null outside buildings. */
+export type BuildingLook = { wall: WallKind; wallColors: ReadonlySet<string>; brick: string };
+export const BuildingSurfaces = createContext<BuildingLook | null>(null);
 
 export const WIN_COLORS = new Set(["#bfdbfe", "#93c5fd", "#bae6fd"]);
 
-export type SurfaceKind = "wall" | "roof" | "glass" | "win";
+export type SurfaceKind = "wall" | "roof" | "glass" | "win" | "paint" | `wall-${WallKind}`;
+
+const BRICKS = ["#9c4a36", "#a65a3c", "#8a4b3a", "#b0704e", "#7d3f31", "#c08a62"];
+const STONE_IDS = new Set(["bank", "city_hall", "library", "museum", "police", "university", "high_school", "clock_tower"]);
+const CONCRETE_IDS = new Set(["office", "highrise", "hotel", "hospital", "parking", "cinema", "mall", "airport", "stadium"]);
+const METAL_IDS = new Set(["workshop", "warehouse", "factory", "small_factory", "distribution", "gas_station", "bus_station"]);
+const BRICK_IDS = new Set(["apartments", "house", "school", "fire_station", "corner_shop", "restaurant", "grocery", "community", "gym", "clinic"]);
+
+function seedPick(seed: number, salt: number) {
+  let h = Math.imul(seed ^ Math.imul(salt + 7, 0x9e3779b1), 0x85ebca6b);
+  h ^= h >>> 15;
+  return ((h >>> 0) % 1000) / 1000;
+}
+
+/** The wall material a building gets: civic stone, towers concrete, industry metal, homes and shops a seeded mix. */
+export function wallFor(typeId: string, seed: number): WallKind {
+  if (STONE_IDS.has(typeId)) return "stone";
+  if (CONCRETE_IDS.has(typeId)) return "concrete";
+  if (METAL_IDS.has(typeId)) return "metal";
+  const r = seedPick(seed, 1);
+  if (BRICK_IDS.has(typeId)) return r < 0.75 ? "brick" : "stucco";
+  if (typeId === "luxury") return r < 0.6 ? "stucco" : "stone";
+  return r < 0.5 ? "siding" : r < 0.8 ? "brick" : "stucco";
+}
+export function brickFor(seed: number) {
+  return BRICKS[Math.floor(seedPick(seed, 2) * BRICKS.length)];
+}
+
+/** Glass materials, so the sky reflection can be handed to them once it exists (graphics.tsx). */
+const glassMaterials = new Set<THREE.MeshStandardMaterial>();
+let skyEnv: THREE.Texture | null = null;
+export function setSkyReflection(tex: THREE.Texture | null) {
+  skyEnv = tex;
+  for (const m of glassMaterials) {
+    m.envMap = tex;
+    m.needsUpdate = true;
+  }
+}
 
 const VERT_DECL = "varying vec3 vBWP;\nvarying vec3 vBWN;\nvarying float vBH;\n";
 const VERT_BODY = `
@@ -46,11 +94,94 @@ export const PLAIN_COLORS = new Set([
   "#d6d3d1", "#4b5563", "#65a30d", "#4ade80", "#e7e5e4", "#38bdf8", "#4d7c0f", "#22c55e", "#16a34a", "#15803d", "#86efac", "#a3e635",
 ]);
 
-function frag(kind: SurfaceKind): string {
+const BUMP = `
+vec3 bldBump(vec3 p, vec3 n, float h) {
+  vec3 sx = dFdx(p); vec3 sy = dFdy(p); vec3 r1 = cross(sy, n); vec3 r2 = cross(n, sx);
+  float det = dot(sx, r1); vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  return normalize(abs(det) * n - g);
+}
+`;
+
+// Weathering on every realistic surface: a darker band near the ground and faint vertical streaks.
+const GRIME = `
+  float grime = (1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.2, P.y))) * (0.96 + 0.06 * bn(vec2(hz * 18.0, P.y * 2.5)));
+  diffuseColor.rgb *= mix(1.0, grime, side);`;
+
+function fragReal(kind: SurfaceKind): string | null {
   const common = `vec3 N = normalize(vBWN); vec3 P = vBWP; float side = 1.0 - step(0.5, abs(N.y));
     float hz = abs(N.x) > abs(N.z) ? P.z : P.x;`;
   switch (kind) {
+    case "wall-brick":
+      return `${common}
+        float row = floor(P.y / 0.019);
+        float jx = hz + 0.024 * mod(row, 2.0);
+        float bf = 1.0 - smoothstep(0.12, 0.3, fwidth(P.y / 0.019));
+        float m = max(lines(P.y, 0.019, 0.22), lines(jx, 0.048, 0.1)) * side * bf;
+        float var = mix(1.0, mix(0.84, 1.1, bh(vec2(floor(jx / 0.048), row))), bf) * (0.94 + 0.1 * bn(P.xz * 60.0 + P.y * 50.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb * mix(1.0, var, side), vec3(0.72, 0.69, 0.65), m * 0.8 + 0.12 * (1.0 - bf) * side);
+        bH = -m * 0.004;${GRIME}`;
+    case "wall-stone":
+      return `${common}
+        float row = floor(P.y / 0.07);
+        float jx = hz + 0.06 * mod(row, 2.0);
+        float m = max(lines(P.y, 0.07, 0.07), lines(jx, 0.13, 0.04)) * side;
+        float var = mix(0.9, 1.06, bh(vec2(floor(jx / 0.13), row))) * (0.93 + 0.1 * bn(vec2(hz, P.y) * 30.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb * mix(1.0, var, side), diffuseColor.rgb * 0.72, m);
+        bH = -m * 0.004 + 0.0015 * bn(vec2(hz, P.y) * 40.0);${GRIME}`;
+    case "wall-stucco":
+      return `${common}
+        float n1 = bn(vec2(hz, P.y) * 90.0), n2 = bn(vec2(hz, P.y) * 9.0);
+        diffuseColor.rgb *= (0.95 + 0.06 * n1) * (0.96 + 0.06 * n2);
+        bH = 0.0012 * n1;${GRIME}`;
+    case "wall-concrete":
+      return `${common}
+        float m = max(lines(P.y, 0.24, 0.05), lines(hz, 0.3, 0.035)) * side;
+        float var = mix(0.95, 1.04, bh(vec2(floor(hz / 0.3), floor(P.y / 0.24))));
+        diffuseColor.rgb *= mix(1.0, var, side) * (1.0 - 0.25 * m) * (0.96 + 0.06 * bn(vec2(hz, P.y) * 50.0));
+        bH = -m * 0.004;${GRIME}`;
+    case "wall-metal":
+      return `${common}
+        float fw = fwidth(hz / 0.035);
+        float rib = (0.5 + 0.5 * sin(hz / 0.035 * 6.2832)) * (1.0 - smoothstep(0.3, 0.7, fw)) * side;
+        diffuseColor.rgb *= (0.9 + 0.14 * rib);
+        bH = rib * 0.003;${GRIME}`;
+    case "wall-siding":
     case "wall":
+      return `${common}
+        float tall = step(0.9, vBH);
+        float x = P.y / 0.05; float fwx = fwidth(x);
+        float lap = fract(x) * (1.0 - smoothstep(0.3, 0.7, fwx)) * (1.0 - tall) * side;
+        diffuseColor.rgb *= (0.88 + 0.14 * lap) * (0.96 + 0.06 * bn(vec2(hz, P.y) * 40.0));
+        bH = lap * 0.003;${GRIME}`;
+    case "paint":
+      return `${common}
+        diffuseColor.rgb *= 0.97 + 0.05 * bn(vec2(hz, P.y) * 60.0 + P.xz * 20.0);${GRIME}`;
+    case "roof":
+      return `${common}
+        float row = floor(P.y / 0.035);
+        float r1 = lines(P.y, 0.035, 0.18);
+        float r2 = lines(P.x + P.z + row * 0.03, 0.06, 0.1);
+        float tile = mix(0.86, 1.08, bh(vec2(floor((P.x + P.z) / 0.06 + row * 0.5), row)));
+        float n = bn(vec2(hz, P.y) * 30.0);
+        diffuseColor.rgb *= (1.0 - 0.3 * max(r1, r2 * 0.7)) * (0.9 + 0.14 * n) * tile;
+        bH = -max(r1, r2 * 0.6) * 0.004;`;
+    default:
+      return null;
+  }
+}
+
+function frag(kind: SurfaceKind): string {
+  if (REAL_MAT) {
+    const r = fragReal(kind);
+    if (r) return r;
+  }
+  const common = `vec3 N = normalize(vBWN); vec3 P = vBWP; float side = 1.0 - step(0.5, abs(N.y));
+    float hz = abs(N.x) > abs(N.z) ? P.z : P.x;`;
+  switch (kind) {
+    case "paint":
+      return "";
+    case "wall":
+    default:
       return `${common}
         // Lap siding on low buildings; on tall ones (towers, hospitals) faint floor bands instead.
         float tall = step(0.9, vBH);
@@ -83,13 +214,20 @@ function frag(kind: SurfaceKind): string {
 /** Give a building material its surface detail. */
 export function applySurface(m: THREE.MeshStandardMaterial, kind: SurfaceKind) {
   if (kind === "win" || kind === "glass") {
-    m.roughness = 0.2;
-    m.metalness = 0.4;
+    m.roughness = REAL_MAT ? 0.08 : 0.2;
+    m.metalness = REAL_MAT ? 0.1 : 0.4;
+    if (REAL_MAT) {
+      m.envMapIntensity = 1.1;
+      m.envMap = skyEnv;
+      glassMaterials.add(m);
+    }
   }
+  if (REAL_MAT && kind !== "win" && kind !== "glass") m.roughness = kind === "wall-metal" ? 0.55 : 0.92;
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = VERT_DECL + sh.vertexShader.replace("#include <worldpos_vertex>", `#include <worldpos_vertex>\n${VERT_BODY}`);
-    sh.fragmentShader =
-      VERT_DECL + NOISE + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>\n{${frag(kind)}}`);
+    let f = sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>\nfloat bH = 0.0;\n{${frag(kind)}}`);
+    if (REAL_MAT) f = f.replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = bldBump(-vViewPosition, normal, bH);");
+    sh.fragmentShader = VERT_DECL + NOISE + (REAL_MAT ? BUMP : "") + f;
   };
-  m.customProgramCacheKey = () => `bsurf-${kind}`;
+  m.customProgramCacheKey = () => `bsurf-${REAL}-${kind}`;
 }

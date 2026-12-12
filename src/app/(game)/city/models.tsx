@@ -4,10 +4,13 @@
 // Each model is centred on its footprint at y = 0. Geometries and materials are shared
 // module-wide so a big city doesn't allocate thousands of them.
 import { Billboard } from "@react-three/drei";
-import { memo, useContext } from "react";
+import { memo, useContext, useMemo } from "react";
 import * as THREE from "three";
 import { CATALOG_HEIGHT, CATALOG_MODELS } from "./models-catalog";
-import { BuildingSurfaces, PLAIN_COLORS, WIN_COLORS, applySurface, type SurfaceKind } from "./building-looks";
+import { ARCH_HEIGHT, ARCH_MODELS } from "./models-arch";
+import {
+  BuildingSurfaces, PLAIN_COLORS, REAL_ARCH, REAL_MAT, WIN_COLORS, applySurface, brickFor, wallFor, type BuildingLook, type SurfaceKind,
+} from "./building-looks";
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const PYRAMID = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4);
@@ -88,17 +91,27 @@ function DetailDoor({ p, s, c }: { p: V3; s: V3; c: string }) {
  * A box with its base at y (position = centre of the bottom face). Inside a building model, thin window- and
  * door-colored boxes become framed windows and doors, and the box gets surface detail for what it looks like it is.
  */
-export function B({ p, s, c, metal, raw }: { p: V3; s: V3; c: string; metal?: boolean; raw?: boolean }) {
-  const inBuilding = useContext(BuildingSurfaces);
-  if (inBuilding && !raw && Math.min(s[0], s[2]) <= 0.03 && s[1] >= 0.05) {
+export function B({ p, s, c, metal, raw, geo, rot, roof }: {
+  p: V3; s: V3; c: string; metal?: boolean; raw?: boolean; geo?: THREE.BufferGeometry; rot?: V3; roof?: boolean;
+}) {
+  const look = useContext(BuildingSurfaces);
+  const inBuilding = look !== null;
+  if (inBuilding && !raw && !geo && !rot && Math.min(s[0], s[2]) <= 0.03 && s[1] >= 0.05) {
     if (WIN_COLORS.has(c)) return <DetailWindow p={p} s={s} />;
     if (DOOR_COLORS.has(c)) return <DetailDoor p={p} s={s} c={c} />;
   }
-  const surface: SurfaceKind | undefined = !inBuilding
+  let surface: SurfaceKind | undefined = !inBuilding
     ? undefined
     : metal ? "glass" : WIN_COLORS.has(c) ? "win" : PLAIN_COLORS.has(c) ? undefined : "wall";
+  if (REAL_MAT && look && surface === "wall") {
+    if (look.wallColors.has(c)) {
+      surface = `wall-${look.wall}`;
+      if (look.wall === "brick") c = look.brick;
+    } else surface = "paint";
+  }
+  if (roof) surface = "roof";
   return (
-    <mesh geometry={BOX} material={mat(c, { metal, surface })} position={[p[0], p[1] + s[1] / 2, p[2]]} scale={s} castShadow receiveShadow />
+    <mesh geometry={geo ?? BOX} material={mat(c, { metal, surface })} position={[p[0], p[1] + s[1] / 2, p[2]]} rotation={rot} scale={s} castShadow receiveShadow />
   );
 }
 export function Roof({ p, s, c }: { p: V3; s: V3; c: string }) {
@@ -297,20 +310,29 @@ export const MODEL_HEIGHT: Record<string, number> = {
   cottage: 0.75, house: 0.95, apartments: 1.75, corner_shop: 0.5, cafe: 0.5, office: 3.2, workshop: 0.8,
   warehouse: 0.8, factory: 1.5, park: 0.5, court: 0.65, garden: 0.8, central_park: 1.0, tree: 0.9, clinic: 0.65, school: 0.9, library: 0.7, fire_station: 0.85, community: 0.8,
   ...CATALOG_HEIGHT,
+  ...ARCH_HEIGHT,
 };
 
 /** Sculptures and landmarks stay smooth (no siding or framed windows). */
 const NO_SURFACE_IDS = new Set(["founders_statue", "monument", "crystal_spire", "welcome_arch", "fountain"]);
 
 function Model(props: { typeId: string; seed: number; join?: { left: boolean; right: boolean } }) {
+  const { typeId, seed } = props;
+  const look = useMemo<BuildingLook | null>(() => {
+    if (NO_SURFACE_IDS.has(typeId)) return null;
+    const c = colorsFor(seed);
+    return { wall: wallFor(typeId, seed), wallColors: new Set([c.wall, c.facade, c.siding]), brick: brickFor(seed) };
+  }, [typeId, seed]);
   return (
-    <BuildingSurfaces.Provider value={!NO_SURFACE_IDS.has(props.typeId)}>
+    <BuildingSurfaces.Provider value={look}>
       <ModelParts {...props} />
     </BuildingSurfaces.Provider>
   );
 }
 
 function ModelParts({ typeId, seed, join }: { typeId: string; seed: number; join?: { left: boolean; right: boolean } }) {
+  const arch = REAL_ARCH ? ARCH_MODELS[typeId] : undefined;
+  if (arch) return arch(seed, join);
   const catalog = CATALOG_MODELS[typeId];
   if (catalog) return catalog(seed);
   const { wall, roof, facade, awning, band, glass, glassTop, siding, sidingDark, accent } = colorsFor(seed);

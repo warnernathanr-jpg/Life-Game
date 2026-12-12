@@ -1068,6 +1068,22 @@ _Last updated: 2026-12-12_
   task in the card with **Done · +10**, so a new player can earn coins in two taps without leaving the City page. The home-screen
   popup waits until the first check-off while the guide is active. In full screen the coach's first step links back to the card.
 
+### 76. Realistic buildings, part 1: real materials everywhere, rebuilt homes and towers (2026-12-12)
+- **Materials** on every building (`city/building-looks.ts`): each building gets a wall material from its kind (`wallFor()`): brick
+  (six brick colors) on townhouses, apartments, schools, fire stations and many shops; stone on civic buildings (bank, city hall,
+  library, police, university, high school); concrete panels on towers, hotels, hospitals and big venues; ribbed metal on
+  industry and transport; lap siding, brick or stucco on other homes. All drawn in the shader with a little bump, a darker
+  weathered band near the ground and faint streaks; roofs get tiles with bump. Windows and tower glass reflect a sky picture
+  (`setSkyReflection()` from `graphics.tsx`). Brick and line detail fades out when zoomed out (no shimmer).
+- **Rebuilt models** (`city/models-arch.tsx`, used instead of the old ones where a type has one): Small Cottage, Starter House,
+  Suburban House (garage with its own roof, portico), Townhouse (stoop, transom, dormer; joined rows share walls and roof),
+  Apartment Building (stone base, entrance canopy, windows on all sides, balconies, cornice, rooftop AC and water tank),
+  Convenience Store and Coffee Shop (striped awnings, sign lettering, parapets, patio umbrellas), Office Tower (glass lobby,
+  vertical fins, crown) and High-Rise (corner columns, balconies, rooftop tank). Gable roofs have overhangs, fascia and gutters;
+  homes have foundations, shutters and capped chimneys. Everything is built from shared shapes, so batching still applies.
+- Cost on a 24x24 test city (standard quality): 369 → 534 draw calls, 349k → 428k triangles (still far under the ~31,800 calls
+  before batching). Rest of the buildings follow in later parts.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
