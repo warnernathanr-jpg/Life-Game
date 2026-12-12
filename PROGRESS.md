@@ -1140,7 +1140,7 @@ _Last updated: 2026-12-12_
   0.024 lower (`ROAD_DROP` in `city-3d.tsx`), so the asphalt is level with the lawn instead of on a raised slab; curbs are a lower
   step (0.03) and walkers stand on the lowered sidewalk.
 
-### 81. Day and night on the player's real clock (2026-12-12)
+### 81. Day and night on the player's real clock (2026-12-12; removed the same day, see the end of this item)
 - The 3D city's light follows the player's **real local time** (`useSun()` in `city/day-night.tsx`, checked every minute and when
   the app comes back to the front). Sunrise and sunset come from the date (`src/lib/sun.ts`: about 40° latitude, ~9.3 h days
   in December to ~14.7 h in June, flipped for southern time zones, an hour later during daylight saving), 4 unit tests.
@@ -1152,7 +1152,9 @@ _Last updated: 2026-12-12_
   `building-looks.ts`, `setNightLook()`), glass towers light up in patches floor by floor, glass reflections dim, street lights
   pool light on the road, shop lamps and car lights glow; on High quality lit windows and lamps bloom. No real lights are added:
   same draw calls day and night (595 vs 596 on the 24x24 test city, Standard).
-- `?time=19:30` on `/city` or `/play` previews another time of day.
+- **Removed (2026-12-12, owner's request)**: the city is always daytime again, with the sun from the west about 29° up as before
+  (`useSun()` returns a fixed daylight sun; `src/lib/sun.ts` and the `?time=` preview are gone). The night look in the shaders
+  stays in the code at zero.
 - **Grid lines only while building** (owner's request): the tile grid shows while placing or moving a building, drawing roads,
   trees or water, bulldozing, putting up road controls or moving the city, and is hidden otherwise (`GRID_MODES` in
   `city-board.tsx`).

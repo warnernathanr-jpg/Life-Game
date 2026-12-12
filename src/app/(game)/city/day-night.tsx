@@ -1,39 +1,34 @@
 "use client";
 
-// Day and night on the player's real clock: the sun rises in the east, crosses the sky and sets in the west (times from
-// the date, see lib/sun.ts), the light turns golden around sunrise and sunset, then a cool moonlit night that stays
-// bright enough to play. After dark windows light up (about 6 in 10, warm), glass towers glow floor by floor, shop lamps
-// and street lights come on and pool light on the road, and car lights glow.
-// No real lights are added at night (expensive on phones): everything glows through emissive materials.
+// The city's light: always daytime, with the sun fairly low from the west so shadows fall to the side of the default
+// view. (Day and night on the player's clock was tried and removed at the owner's request; the night look below stays
+// at zero.) Street lights, shop lamps and car lights only glow through emissive materials, which are off by day.
 import { useThree } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { isRoadType, roadShape, type Lot } from "@/lib/roads";
-import { parseClock, sunNow, type SunState } from "@/lib/sun";
 import { setNightLook } from "./building-looks";
 import { setCloudLight } from "./clouds";
 import { mat, PALETTE } from "./models";
 
-export type Sun = SunState & { minutes: number };
+export type Sun = {
+  /** Sun height above the horizon in radians. */
+  elevation: number;
+  /** Compass direction of the sun in radians: 0 = east, π/2 = south, π = west. */
+  azimuth: number;
+  /** 1 in full daylight, 0 at night. */
+  day: number;
+  /** Warm light around sunrise and sunset (0 … 1). */
+  gold: number;
+  /** 1 at full night, 0 by day. */
+  night: number;
+};
 
-/**
- * The sun right now, checked every minute (and when the app comes back to the front). A `?time=19:30` in the page's
- * address previews another time of day.
- */
+/** The city's fixed daylight: the same sun direction the city had before day and night (west, about 29° up). */
+const DAYTIME: Sun = { elevation: 0.5, azimuth: 2.9, day: 1, gold: 0, night: 0 };
+
 export function useSun(): Sun {
-  const [override] = useState(() => (typeof window === "undefined" ? null : parseClock(new URLSearchParams(window.location.search).get("time"))));
-  const [sun, setSun] = useState<Sun>(() => sunNow(override)); // the 3D city only renders in the browser
-  useEffect(() => {
-    const tick = () => setSun(sunNow(override));
-    tick();
-    const id = window.setInterval(tick, 60_000);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, [override]);
-  return sun;
+  return DAYTIME;
 }
 
 // Window glass colors used outside the detailed building models, and lamp heads; they glow at night.
