@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Figtree, JetBrains_Mono } from "next/font/google";
 import { DEFAULT_THEME, THEME_BOOT_SCRIPT } from "@/lib/themes";
+import { Suspense } from "react";
+import { Tracker } from "@/components/tracker";
 import "./globals.css";
 
 // Fonts with some character: Figtree for text, Bricolage Grotesque for headings and big numbers.
@@ -31,7 +33,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
-      <body className="flex min-h-full flex-col bg-bg font-sans text-ink">{children}</body>
+      <body className="flex min-h-full flex-col bg-bg font-sans text-ink">
+        {children}
+        <Suspense fallback={null}>
+          <Tracker />
+        </Suspense>
+      </body>
     </html>
   );
 }

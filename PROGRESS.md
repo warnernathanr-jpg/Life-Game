@@ -1045,6 +1045,25 @@ _Last updated: 2026-12-12_
 - Cost: same draw calls (~330 on a 24×24 test city), about a third more triangles. Checked every model in headless Chrome (rig in
   project files `graphics/rig/`, `?extra=1` lays out all models); not checked on a real phone.
 
+### 75. Event tracking and a faster first run (2026-12-12)
+- **Events** (`public.events`, migration `20261212000000_events.sql`): the app logs small named events through
+  `track_event()` (security definer, never raises; no one can read or write the table directly). Browser events go to
+  `POST /api/t` (`src/lib/analytics.ts`, `navigator.sendBeacon`), server events from actions via `track()` in `src/lib/track.ts`
+  (runs in `after()`, so it never slows a response). A visitor id (`lifecity.aid`) and a session id (new after 30 minutes idle)
+  live in localStorage; the sign-up form sends the visitor id so landing → sign-up → account joins up. Signed-out visitors may only
+  log `landing_view`, `signup_view`, `login_view`, `signup_submit`, `signup_error`, `session_start`.
+- Logged: `session_start` (referrer, standalone, mobile, utm_source), `page_view`, `sign_up`, `tutorial_shown` / `tutorial_cta` /
+  `tutorial_skip` (step), `starter_task_added`, `task_added` (repeat, difficulty, area, from), `task_add_error`, `task_completed`
+  (from tasks / guide), `task_complete_error`, `building_placed`, `tiles_built`, `build_failed` (type, error code),
+  `reward_claimed`, `prompt_shown` / `prompt_dismissed`.
+- **Admin**: "New player funnel, last 30 days" (`admin_funnel()`: signed up → tapped the guide → added a task → checked one off
+  within an hour → ever → placed a building → came back another day, plus visitor steps before sign-up) and "Events, last 7 days"
+  (`admin_events()`). Most funnel steps come from the game tables, so they cover players from before tracking too.
+- **First run**: the Getting started card's first step is "Pick your first task" with four one-tap starter habits
+  (`STARTER_TASKS`, daily, easy: water, make bed, 10-minute walk, read 10 minutes) or "Or write your own"; the second step shows that
+  task in the card with **Done · +10**, so a new player can earn coins in two taps without leaving the City page. The home-screen
+  popup waits until the first check-off while the guide is active. In full screen the coach's first step links back to the card.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).

@@ -12,11 +12,16 @@ async function AdminContent() {
   const { supabase } = await requireUser();
   const { data: isAdmin } = await supabase.rpc("am_admin");
   if (!isAdmin) notFound();
-  const [{ data: days }, { data: players }, { data: me }] = await Promise.all([
+  const [{ data: days }, { data: players }, { data: me }, { data: funnel }, { data: events }] = await Promise.all([
     supabase.rpc("admin_signups", { p_days: 30 }),
     supabase.rpc("admin_players"),
     supabase.from("profiles").select("timezone").maybeSingle(),
+    supabase.rpc("admin_funnel", { p_days: 30 }),
+    supabase.rpc("admin_events", { p_days: 7 }),
   ]);
+  const steps = (funnel ?? []).filter((r) => r.grp === "players");
+  const visitors = (funnel ?? []).filter((r) => r.grp === "visitors");
+  const firstStep = Math.max(1, steps[0]?.players ?? 0);
   const tz = me?.timezone ?? "UTC";
   const rows = days ?? [];
   const list = players ?? [];
@@ -66,6 +71,73 @@ async function AdminContent() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="card" aria-labelledby="funnel-h">
+        <h2 id="funnel-h" className="font-semibold">New player funnel, last 30 days</h2>
+        <p className="text-xs text-muted">Players who signed up in the last 30 days and how many reached each step. The big leak is where the bar drops most.</p>
+        <ol className="mt-3 space-y-2">
+          {steps.map((r, i) => {
+            const prev = i > 0 ? steps[i - 1].players : r.players;
+            return (
+              <li key={r.step} className="text-sm">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span>{r.label}</span>
+                  <span className="shrink-0 tabular-nums">
+                    {r.players}
+                    <span className="text-muted"> · {Math.round((r.players / firstStep) * 100)}%</span>
+                    {i > 0 && prev > 0 && r.players < prev && <span className="text-bad"> (−{prev - r.players})</span>}
+                  </span>
+                </div>
+                <span className="mt-1 block h-2.5 rounded-full bg-raised" aria-hidden>
+                  <span className="block h-full rounded-full bg-accent" style={{ width: `${(r.players / firstStep) * 100}%` }} />
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+        {visitors.some((v) => v.players > 0) && (
+          <>
+            <h3 className="mt-4 text-sm font-semibold">Visitors before sign-up (browsers)</h3>
+            <ul className="mt-1 space-y-0.5 text-sm">
+              {visitors.map((v) => (
+                <li key={v.step} className="flex justify-between gap-2">
+                  <span className="text-muted">{v.label}</span>
+                  <span className="tabular-nums">{v.players}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+
+      <section className="card" aria-labelledby="events-h">
+        <h2 id="events-h" className="font-semibold">Events, last 7 days</h2>
+        <p className="text-xs text-muted">Everything the app logged: how many times, and by how many players or visitors.</p>
+        {(events ?? []).length === 0 ? (
+          <p className="mt-2 text-sm text-muted">Nothing logged yet.</p>
+        ) : (
+          <table className="mt-2 w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-muted">
+                <th className="py-1 font-medium">Event</th>
+                <th className="py-1 text-right font-medium">Times</th>
+                <th className="py-1 text-right font-medium">People</th>
+                <th className="hidden py-1 text-right font-medium sm:table-cell">Last</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {(events ?? []).map((e) => (
+                <tr key={e.name}>
+                  <td className="py-1 font-mono text-xs break-all">{e.name}</td>
+                  <td className="py-1 text-right tabular-nums">{e.events}</td>
+                  <td className="py-1 text-right tabular-nums">{e.players}</td>
+                  <td className="hidden py-1 text-right text-xs text-muted sm:table-cell">{when(e.last_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
 
       <section className="card p-0 sm:p-0" aria-labelledby="players-h">

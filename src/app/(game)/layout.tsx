@@ -7,7 +7,8 @@ import { RewardPrompts } from "@/components/reward-prompts";
 import { BottomNav, TopNav } from "./nav";
 import { InviteRedeemer } from "@/components/invite";
 import { GettingStarted } from "@/components/getting-started";
-import { tutorialActive } from "@/lib/tutorial";
+import { currentStep, tutorialActive, type GuideTask } from "@/lib/tutorial";
+import { REWARDS } from "@/lib/game";
 import { todoToday } from "@/lib/tasks";
 import { coinsToCollect } from "@/lib/achievements";
 
@@ -56,11 +57,19 @@ export default function GameLayout({ children }: LayoutProps<"/">) {
 }
 
 // Tab badges: tasks still to do today (red) and badges with coins to collect (gold). Each is fetched once per request.
-const tasksDue = cache(async () => {
+const myTasks = cache(async () => {
   const { supabase } = await requireUser();
   const { data } = await supabase.rpc("my_tasks");
-  const rows = data ?? [];
+  return data ?? [];
+});
+const tasksDue = cache(async () => {
+  const rows = await myTasks();
   return rows.length ? todoToday(rows, rows[0].today).length : 0;
+});
+const myTutorial = cache(async () => {
+  const { supabase } = await requireUser();
+  const { data } = await supabase.rpc("my_tutorial").maybeSingle();
+  return data;
 });
 // Badges with coins to collect, split by where they're shown: the City page or the Achievements page (Stats).
 const achievementCoins = cache(async () => {
@@ -135,8 +144,10 @@ async function CoinBadge() {
 /** Which one-time rewards are already claimed, for the home screen / notifications popups. */
 async function Rewards() {
   const { supabase } = await requireUser();
-  const { data } = await supabase.from("user_rewards").select("reward");
-  return <RewardPrompts claimed={(data ?? []).map((r) => r.reward)} />;
+  const [{ data }, tutorial] = await Promise.all([supabase.from("user_rewards").select("reward"), myTutorial()]);
+  // A new player's first minutes are for the first task: the home-screen popup waits until they've checked one off.
+  const hold = tutorialActive(tutorial) && !tutorial.has_checkoff;
+  return <RewardPrompts claimed={(data ?? []).map((r) => r.reward)} hold={hold} />;
 }
 
 /** Friends link, with a red count of friend requests waiting for you. */
@@ -166,7 +177,17 @@ async function FriendsBadge() {
 
 /** The Getting started guide, for new players until it's finished or skipped. */
 async function TutorialCard() {
-  const { supabase } = await requireUser();
-  const { data } = await supabase.rpc("my_tutorial").maybeSingle();
-  return tutorialActive(data) ? <GettingStarted state={data} /> : null;
+  const data = await myTutorial();
+  if (!tutorialActive(data)) return null;
+  // On the "Check it off" step the card offers the first task still to do today, so it can be checked off right there.
+  let guideTask: GuideTask | null = null;
+  if (currentStep(data)?.id === "check") {
+    const rows = await myTasks();
+    const t = rows.length ? todoToday(rows, rows[0].today)[0] : undefined;
+    if (t) {
+      const slot = t.times_of_day?.find((x) => !(t.slots_done ?? []).includes(x));
+      guideTask = { id: t.id, title: t.title, icon: t.icon ?? null, area: t.area, coins: REWARDS[t.difficulty], ...(slot ? { slot } : {}) };
+    }
+  }
+  return <GettingStarted state={data} guideTask={guideTask} />;
 }
