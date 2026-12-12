@@ -27,6 +27,7 @@ import { CityGraphics, grassTexture } from "./graphics";
 import type { RoadControlKind } from "@/lib/database.types";
 import { BOX, BuildingModel, GoodsMarker, MODEL_HEIGHT, NoRoadMarker, OCTA, WorkerMarker, colorSeed, leafMat, mat } from "./models";
 import { BARK, FIR, FIR_GREENS, FOLIAGE_ON, GRASS, LEAF_BUSH, LEAF_CROWN, LEAF_GREENS, TRUNK } from "./foliage";
+import { Surroundings } from "./surroundings";
 
 export type Preview = { tiles: Tile[]; ok: boolean; height?: number } | null;
 
@@ -358,6 +359,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         onClick={onClick}
       >
         <Ground size={size} showGrid={props.showGrid ?? true} />
+        <Surroundings size={size} />
         {/* Roads and everything on them sit lower, so the road surface is flush with the ground (curbs stay a step up). */}
         <group position-y={-ROAD_DROP}>
         <Roads tiles={roadTiles.dirt} roads={roads} variant="dirt" />
