@@ -91,8 +91,10 @@ function DetailDoor({ p, s, c }: { p: V3; s: V3; c: string }) {
  * A box with its base at y (position = centre of the bottom face). Inside a building model, thin window- and
  * door-colored boxes become framed windows and doors, and the box gets surface detail for what it looks like it is.
  */
-export function B({ p, s, c, metal, raw, geo, rot, roof }: {
+export function B({ p, s, c, metal, raw, geo, rot, roof, wall }: {
   p: V3; s: V3; c: string; metal?: boolean; raw?: boolean; geo?: THREE.BufferGeometry; rot?: V3; roof?: boolean;
+  /** Use the building's wall material whatever the color (for fixed-color walls such as the fire station's). */
+  wall?: boolean;
 }) {
   const look = useContext(BuildingSurfaces);
   const inBuilding = look !== null;
@@ -103,7 +105,8 @@ export function B({ p, s, c, metal, raw, geo, rot, roof }: {
   let surface: SurfaceKind | undefined = !inBuilding
     ? undefined
     : metal ? "glass" : WIN_COLORS.has(c) ? "win" : PLAIN_COLORS.has(c) ? undefined : "wall";
-  if (REAL_MAT && look && surface === "wall") {
+  if (REAL_MAT && look && wall) surface = `wall-${look.wall}`;
+  else if (REAL_MAT && look && surface === "wall") {
     if (look.wallColors.has(c)) {
       surface = `wall-${look.wall}`;
       if (look.wall === "brick") c = look.brick;
