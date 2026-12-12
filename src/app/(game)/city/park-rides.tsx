@@ -10,8 +10,9 @@ import { B } from "./models";
 import { coasterCurve } from "./models-catalog";
 
 const SPIN = 0.22; // radians a second
-const CABINS = 8;
-const RADIUS = 0.65;
+const CABINS = 10;
+const RADIUS = 0.72;
+const HUB = 1.05; // height of the wheel's axle above the base
 const RIDE_EVERY = 25; // seconds between coaster runs
 const RIDE_TIME = 9; // seconds a run takes
 const CARS = [0, 0.035, 0.07]; // spacing along the track
@@ -51,9 +52,29 @@ export function ParkRides({ moving, colors, seed }: { moving: () => boolean; col
   return (
     <>
       <group position={[-1.1, 0, -1.1]}>
-        <B p={[-0.12, 0.02, 0]} s={[0.04, 1.0, 0.04]} c="#94a3b8" />
-        <B p={[0.12, 0.02, 0]} s={[0.04, 1.0, 0.04]} c="#94a3b8" />
-        <group ref={wheel} position={[0, 1.0, 0]}>
+        {/* A-frame legs on both sides of the wheel, on a low base. */}
+        <B p={[0, 0, 0]} s={[0.34, 0.03, 1.0]} c="#cbd5e1" />
+        {[-0.12, 0.12].flatMap((x) =>
+          [-1, 1].map((sg) => (
+            <mesh key={`${x},${sg}`} position={[x, 0.03 + HUB / 2, sg * 0.21]} rotation-x={-sg * Math.atan2(0.42, HUB)} scale={[0.035, Math.hypot(HUB, 0.42), 0.035]} castShadow>
+              <boxGeometry />
+              <meshStandardMaterial color="#94a3b8" />
+            </mesh>
+          )),
+        )}
+        <mesh position={[0, 0.03 + HUB, 0]} rotation-z={Math.PI / 2} scale={[0.035, 0.3, 0.035]}>
+          <cylinderGeometry args={[1, 1, 1, 10]} />
+          <meshStandardMaterial color="#64748b" />
+        </mesh>
+        <group ref={wheel} position={[0, 0.03 + HUB, 0]}>
+          <mesh rotation-y={Math.PI / 2} position={[0.05, 0, 0]}>
+            <torusGeometry args={[RADIUS, 0.015, 6, 32]} />
+            <meshStandardMaterial color={colors[0]} />
+          </mesh>
+          <mesh rotation-y={Math.PI / 2} position={[-0.05, 0, 0]}>
+            <torusGeometry args={[RADIUS * 0.96, 0.012, 6, 32]} />
+            <meshStandardMaterial color="#f8fafc" />
+          </mesh>
           <mesh rotation-y={Math.PI / 2} castShadow>
             <torusGeometry args={[RADIUS, 0.025, 6, 32]} />
             <meshStandardMaterial color={colors[0]} />

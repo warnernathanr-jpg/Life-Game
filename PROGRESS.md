@@ -1190,6 +1190,16 @@ _Last updated: 2026-12-12_
   bridge leaves its sides open to the cross road, and dirt-road bridges have a wooden deck.
 - Before/after pictures: project files `graphics/fixes/`.
 
+### 84. Natural grass, a fuller Amusement Park (2026-12-12)
+- **Grass**: the dark blotches baked into the grass texture repeated every 4 tiles. The texture now carries only fine blade grain,
+  and every grass surface (your land, the land beyond it, pond banks and the hills) gets its color variation from world-space noise
+  in the shader (`city/grass.ts`, `withGrassVariation()`): lush darker clumps, sunny yellow-green drifts, straw-colored dry spots and
+  small clumps, with warped outlines of many sizes, so nothing repeats.
+- **Amusement Park** redone: a natural lawn behind a clipped hedge, an entrance with ticket booths and flags, a promenade with lamps to
+  a fountain plaza with benches, a roller coaster with two rails, cross ties, sturdier supports and a covered station, a drop tower,
+  spinning teacups, two striped game tents beside the snack stand, and a bigger Ferris wheel on A-frame legs with ten cabins
+  (`park-rides.tsx`). Before/after pictures: project files `graphics/fixes/`.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).

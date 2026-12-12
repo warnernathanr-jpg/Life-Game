@@ -39,6 +39,20 @@ function ParkGate({ c, accent }: { c: string; accent: string }) {
       </mesh>
       <B p={[0, 0.72, 0.03]} s={[0.5, 0.12, 0.03]} c="#facc15" />
       <B p={[0, 0.755, 0.047]} s={[0.36, 0.04, 0.005]} c={c} />
+      {/* Ticket booths either side and flags on tall poles. */}
+      {[-0.68, 0.68].map((x) => (
+        <group key={`t${x}`}>
+          <B p={[x, 0, -0.1]} s={[0.2, 0.22, 0.18]} c="#f8fafc" />
+          <B p={[x, 0.09, -0.009]} s={[0.12, 0.07, 0.01]} c="#1e293b" />
+          <B p={[x, 0.22, -0.1]} s={[0.26, 0.03, 0.24]} c={accent} />
+        </group>
+      ))}
+      {[-1.5, -1.05, 1.05, 1.5].map((x, i) => (
+        <group key={`f${x}`}>
+          <Cyl p={[x, 0, 0.02]} r={0.01} h={0.62} c="#e5e7eb" />
+          <B p={[x + 0.06, 0.52, 0.02]} s={[0.12, 0.08, 0.006]} c={i % 2 ? accent : c} />
+        </group>
+      ))}
     </group>
   );
 }
@@ -56,29 +70,154 @@ export function coasterCurve(): THREE.CatmullRomCurve3 {
   );
 }
 
-/** A roller coaster track: one continuous red tube over two hills on white supports, with a station. */
-function Coaster() {
-  const { tube, posts } = useMemo(() => {
+/** A roller coaster: two red rails with cross ties over two hills on white supports, with a covered station. */
+function Coaster({ roof }: { roof: string }) {
+  const { rails, ties, posts } = useMemo(() => {
     const curve = coasterCurve();
-    const tube = new THREE.TubeGeometry(curve, 160, 0.028, 6, true);
-    const posts = Array.from({ length: 26 }, (_, i) => curve.getPointAt(i / 26));
-    return { tube, posts };
+    const up = new THREE.Vector3(0, 1, 0);
+    const side = (u: number) => new THREE.Vector3().crossVectors(curve.getTangentAt(u), up).normalize();
+    const N = 200;
+    const rails = [-1, 1].map((sg) => {
+      const pts = Array.from({ length: N }, (_, i) => curve.getPointAt(i / N).add(side(i / N).multiplyScalar(0.035 * sg)));
+      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), N, 0.012, 5, true);
+    });
+    const ties = Array.from({ length: 70 }, (_, i) => {
+      const u = i / 70;
+      const pt = curve.getPointAt(u);
+      const t = curve.getTangentAt(u);
+      return { pt, yaw: Math.atan2(t.x, t.z), pitch: -Math.asin(Math.max(-1, Math.min(1, t.y))) };
+    });
+    const posts = Array.from({ length: 30 }, (_, i) => curve.getPointAt(i / 30));
+    return { rails, ties, posts };
   }, []);
   return (
     <group>
-      <mesh geometry={tube} castShadow>
-        <meshStandardMaterial color="#dc2626" />
-      </mesh>
+      {rails.map((g, i) => (
+        <mesh key={i} geometry={g} castShadow>
+          <meshStandardMaterial color="#dc2626" />
+        </mesh>
+      ))}
+      {ties.map(({ pt, yaw, pitch }, i) => (
+        <mesh key={`t${i}`} position={[pt.x, pt.y - 0.012, pt.z]} rotation={[pitch, yaw, 0, "YXZ"]} scale={[0.09, 0.01, 0.014]}>
+          <boxGeometry />
+          <meshStandardMaterial color="#7f1d1d" />
+        </mesh>
+      ))}
       {posts.map((pt, i) => (
-        <mesh key={i} position={[pt.x, (pt.y + 0.02) / 2, pt.z]} scale={[0.018, pt.y - 0.02, 0.018]} castShadow>
+        <mesh key={i} position={[pt.x, (pt.y + 0.02) / 2, pt.z]} scale={[0.026, pt.y - 0.03, 0.026]} castShadow>
           <boxGeometry />
           <meshStandardMaterial color="#f1f5f9" />
         </mesh>
       ))}
-      {/* Station platform where the ride starts. */}
-      <B p={[0.75, 0.02, 0.62]} s={[0.6, 0.18, 0.22]} c="#f8fafc" />
-      <B p={[0.75, 0.2, 0.62]} s={[0.66, 0.04, 0.28]} c="#dc2626" />
+      {/* Covered station where the ride starts: a platform under a roof on four posts. */}
+      <B p={[0.75, 0.02, 0.66]} s={[0.62, 0.12, 0.2]} c="#f8fafc" />
+      {[[0.47, 0.5], [1.03, 0.5], [0.47, 0.78], [1.03, 0.78]].map(([x, z]) => (
+        <B key={`p${x},${z}`} p={[x, 0.02, z]} s={[0.025, 0.42, 0.025]} c="#f8fafc" />
+      ))}
+      <B p={[0.75, 0.44, 0.64]} s={[0.66, 0.035, 0.38]} c={roof} />
     </group>
+  );
+}
+
+/** A drop tower: a striped mast with a ring of seats partway up and a lit crown. */
+function DropTower({ accent }: { accent: string }) {
+  return (
+    <group position={[-0.3, 0.02, -1.45]}>
+      <Cyl p={[0, 0, 0]} r={0.17} h={0.05} c="#94a3b8" />
+      <B p={[0, 0.05, 0]} s={[0.09, 1.7, 0.09]} c="#e2e8f0" />
+      {[0.35, 0.75, 1.15, 1.55].map((y) => <B key={y} p={[0, y, 0]} s={[0.095, 0.08, 0.095]} c={accent} />)}
+      <Cyl p={[0, 0.82, 0]} r={0.16} h={0.06} c="#facc15" />
+      {Array.from({ length: 8 }, (_, i) => {
+        const a = (i / 8) * Math.PI * 2;
+        return <B key={i} p={[Math.cos(a) * 0.15, 0.76, Math.sin(a) * 0.15]} s={[0.05, 0.06, 0.05]} c={i % 2 ? "#2563eb" : "#dc2626"} />;
+      })}
+      <Cyl p={[0, 1.75, 0]} r={0.1} h={0.05} c={accent} />
+      <Cyl p={[0, 1.8, 0]} r={0.02} h={0.12} c="#e5e7eb" />
+    </group>
+  );
+}
+
+/** Spinning teacups: a round platform with five big cups around a teapot. */
+function Teacups({ colors }: { colors: string[] }) {
+  return (
+    <group position={[-1.25, 0.02, -0.05]}>
+      <Cyl p={[0, 0, 0]} r={0.4} h={0.03} c="#f8fafc" />
+      <Cyl p={[0, 0.03, 0]} r={0.36} h={0.006} c="#fda4af" />
+      {colors.map((c, i) => {
+        const a = (i / colors.length) * Math.PI * 2 + 0.4;
+        const x = Math.cos(a) * 0.23, z = Math.sin(a) * 0.23;
+        return (
+          <group key={i} position={[x, 0.03, z]}>
+            <Cyl p={[0, 0, 0]} r={0.075} h={0.08} c={c} />
+            <Cyl p={[0, 0.079, 0]} r={0.06} h={0.003} c="#7c2d12" />
+          </group>
+        );
+      })}
+      <mesh position={[0, 0.1, 0]} scale={[0.09, 0.08, 0.09]} castShadow>
+        <sphereGeometry args={[1, 12, 8]} />
+        <meshStandardMaterial color="#f8fafc" />
+      </mesh>
+    </group>
+  );
+}
+
+/** The plaza fountain: a stone basin with water and a two-tier column. */
+function Fountain() {
+  return (
+    <group position={[-0.25, 0.02, -0.15]}>
+      <Cyl p={[0, 0, 0]} r={0.55} h={0.008} c="#b9876a" />
+      <Cyl p={[0, 0, 0]} r={0.26} h={0.07} c="#d6d3d1" />
+      <Cyl p={[0, 0.02, 0]} r={0.23} h={0.055} c="#60a5fa" />
+      <Cyl p={[0, 0.07, 0]} r={0.04} h={0.12} c="#d6d3d1" />
+      <Cyl p={[0, 0.19, 0]} r={0.1} h={0.03} c="#d6d3d1" />
+      <Cyl p={[0, 0.205, 0]} r={0.085} h={0.02} c="#93c5fd" />
+      <Cyl p={[0, 0.22, 0]} r={0.02} h={0.08} c="#d6d3d1" />
+    </group>
+  );
+}
+
+/** A striped game tent with a counter and prizes. */
+function GameTent({ position, c }: { position: [number, number, number]; c: string }) {
+  return (
+    <group position={position}>
+      <B p={[0, 0, 0]} s={[0.26, 0.16, 0.22]} c="#f8fafc" />
+      <B p={[0, 0.08, 0.111]} s={[0.2, 0.05, 0.01]} c="#1e293b" />
+      {Array.from({ length: 8 }, (_, i) => (
+        <mesh key={i} position={[0, 0.25, 0]} rotation-y={(i / 8) * Math.PI * 2} castShadow>
+          <coneGeometry args={[0.2, 0.16, 2, 1, true, 0, Math.PI / 4]} />
+          <meshStandardMaterial color={i % 2 ? "#f8fafc" : c} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+      <Cyl p={[0, 0.33, 0]} r={0.008} h={0.07} c="#e5e7eb" />
+      <B p={[0.025, 0.38, 0]} s={[0.05, 0.03, 0.004]} c={c} />
+    </group>
+  );
+}
+
+/** An old-fashioned lamp post. */
+function ParkLamp({ p }: { p: [number, number, number] }) {
+  return (
+    <group position={p}>
+      <Cyl p={[0, 0, 0]} r={0.01} h={0.3} c="#1f2937" />
+      <mesh position={[0, 0.32, 0]}>
+        <sphereGeometry args={[0.028, 8, 6]} />
+        <meshStandardMaterial color="#fef3c7" emissive="#fde68a" emissiveIntensity={0.4} />
+      </mesh>
+    </group>
+  );
+}
+
+/** A clipped hedge round the park, open at the entrance. */
+function ParkHedge() {
+  const c = "#3f6b2a";
+  return (
+    <>
+      <B p={[0, 0.02, -1.9]} s={[3.84, 0.12, 0.08]} c={c} />
+      <B p={[-1.9, 0.02, 0]} s={[0.08, 0.12, 3.84]} c={c} />
+      <B p={[1.9, 0.02, 0]} s={[0.08, 0.12, 3.84]} c={c} />
+      <B p={[-1.2, 0.02, 1.9]} s={[1.4, 0.12, 0.08]} c={c} />
+      <B p={[1.2, 0.02, 1.9]} s={[1.4, 0.12, 0.08]} c={c} />
+    </>
   );
 }
 
@@ -905,18 +1044,36 @@ const MODELS: Record<string, Maker> = {
   ),
   amusement_park: (p) => (
     <>
-      {/* 4x4 amusement park: a paved plaza, an arched entrance on the road side, the Ferris wheel, a roller
-          coaster on white supports, a carousel and a snack stand. */}
-      <B p={[0, 0, 0]} s={[3.94, 0.02, 3.94]} c="#86efac" />
-      <B p={[-0.2, 0.02, 0.5]} s={[3.2, 0.012, 2.6]} c="#e7dcc8" />
-      <B p={[0, 0.02, 1.55]} s={[0.7, 0.012, 0.9]} c="#e7dcc8" />
+      {/* 4x4 amusement park behind a hedge: an entrance with ticket booths and flags on the road side, a promenade to a
+          fountain plaza, the Ferris wheel (park-rides.tsx), a roller coaster with a covered station, a drop tower,
+          spinning teacups, a carousel, game tents, a snack stand, lamps, benches and trees. */}
+      <B p={[0, 0, 0]} s={[3.94, 0.02, 3.94]} c="#7fb069" />
+      <B p={[0, 0.02, -0.1]} s={[3.5, 0.008, 3.3]} c="#ddd2ba" />
+      <B p={[0, 0.02, 1.7]} s={[0.84, 0.01, 0.5]} c="#c9b38f" />
+      <B p={[0, 0.02, 0.85]} s={[0.5, 0.01, 1.4]} c="#c9b38f" />
+      <ParkHedge />
       <ParkGate c={p.roof} accent={p.accent} />
+      <Fountain />
       {/* The Ferris wheel and the coaster train move (park-rides.tsx). */}
-      <Coaster />
+      <Coaster roof={p.roof} />
+      <DropTower accent={p.accent} />
+      <Teacups colors={[p.accent, p.awning, p.roof, "#facc15", "#38bdf8"]} />
       <Carousel roof={p.roof} trim={p.awning} />
-      <SnackStand position={[0.95, 0.02, 1.25]} stripe={p.accent} />
-      {[[-1.75, -0.2], [-1.75, 0.6], [1.75, 0.9], [-0.2, -1.75]].map(([x, z], i) => (
-        <Tree key={i} p={[x, 0, z]} s={0.85} crown={i % 2 ? "#16a34a" : "#22c55e"} />
+      <GameTent position={[-0.42, 0.02, 1.3]} c={p.accent} />
+      <GameTent position={[0.42, 0.02, 1.3]} c={p.awning} />
+      <SnackStand position={[0.98, 0.02, 1.3]} stripe={p.accent} />
+      {[[-0.3, 1.0], [0.3, 1.0], [-0.3, 0.45], [0.3, 0.45]].map(([x, z]) => (
+        <ParkLamp key={`l${x},${z}`} p={[x, 0.02, z]} />
+      ))}
+      {[[-0.75, -0.15, 0], [-0.25, -0.8, Math.PI / 2]].map(([x, z, r]) => (
+        <group key={`b${x}`} position={[x, 0.02, z]} rotation-y={r}>
+          <B p={[0, 0.035, 0]} s={[0.04, 0.012, 0.18]} c="#92400e" />
+          <B p={[-0.018, 0.047, 0]} s={[0.008, 0.04, 0.18]} c="#92400e" />
+          {[-0.07, 0.07].map((zz) => <B key={zz} p={[0, 0, zz]} s={[0.035, 0.035, 0.012]} c="#334155" />)}
+        </group>
+      ))}
+      {[[-1.72, 1.7], [1.72, 1.7], [-1.72, -1.72], [1.72, -1.72], [-1.75, 0.4], [1.78, -0.1], [0.9, -1.78]].map(([x, z], i) => (
+        <Tree key={i} p={[x, 0, z]} s={0.8 + (i % 3) * 0.1} crown={i % 2 ? "#16a34a" : "#22c55e"} />
       ))}
     </>
   ),
