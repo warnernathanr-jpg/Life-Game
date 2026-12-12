@@ -9,6 +9,7 @@ import { MAX_CITY_SIZE } from "@/lib/game";
 import { FIR, FIR_GREENS, LEAF_CROWN, LEAF_GREENS, TRUNK } from "./foliage";
 import { grassTexture } from "./graphics";
 import { leafMat, mat } from "./models";
+import { withGrassVariation } from "./grass";
 
 const SHOW = !(typeof window !== "undefined" && window.location.pathname.startsWith("/dev-render")
   && new URLSearchParams(window.location.search).get("land") === "none");
@@ -107,7 +108,7 @@ function terrainMaterial() {
   m.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace("#include <fog_fragment>", "#ifdef USE_FOG\n  float fogFactor = max( 0.5 * smoothstep( fogNear + 30.0, fogFar + 220.0, vFogDepth ), smoothstep( 320.0, 480.0, vFogDepth ) );\n  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );\n#endif");
   };
-  return m;
+  return withGrassVariation(m);
 }
 
 /** One instanced mesh per tree part (fir tiers, broadleaf crowns, trunks), with a green per tree. */

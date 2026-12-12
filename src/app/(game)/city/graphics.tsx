@@ -30,21 +30,8 @@ export function grassTexture(): THREE.Texture | null {
   g.fillRect(0, 0, n, n);
   let s = 11;
   const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 70; i++) {
-    const x = r() * n, y = r() * n, rad = 20 + r() * 50;
-    const grad = g.createRadialGradient(x, y, 0, x, y, rad);
-    const v = r() < 0.5 ? "0,0,0" : "255,255,200";
-    grad.addColorStop(0, `rgba(${v},0.07)`);
-    grad.addColorStop(1, `rgba(${v},0)`);
-    // Drawn at every wrap offset so the pattern tiles without seams.
-    for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) {
-      g.save();
-      g.translate(dx, dy);
-      g.fillStyle = grad;
-      g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-      g.restore();
-    }
-  }
+  // Only fine blade grain here: it repeats every 4 tiles unnoticed. Larger patches come from world-space noise in the
+  // ground materials (grass.ts), so they never repeat.
   for (let i = 0; i < 9000; i++) {
     g.fillStyle = r() < 0.5 ? "rgba(0,40,0,0.10)" : "rgba(255,255,220,0.08)";
     g.fillRect(r() * n, r() * n, 1, 1 + r() * 2);

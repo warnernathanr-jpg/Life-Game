@@ -28,6 +28,7 @@ import type { RoadControlKind } from "@/lib/database.types";
 import { BOX, BuildingModel, GoodsMarker, MODEL_HEIGHT, NoRoadMarker, OCTA, WorkerMarker, colorSeed, leafMat, mat } from "./models";
 import { BARK, FIR, FIR_GREENS, FOLIAGE_ON, GRASS, LEAF_BUSH, LEAF_CROWN, LEAF_GREENS, TRUNK } from "./foliage";
 import { Surroundings } from "./surroundings";
+import { withGrassVariation } from "./grass";
 
 export type Preview = { tiles: Tile[]; ok: boolean; height?: number } | null;
 
@@ -646,25 +647,26 @@ function Ground({ size, showGrid = true }: { size: number; showGrid?: boolean })
   const edge = 0.08;
   const grass = useMemo(() => {
     const t = grassTexture();
-    if (!t) return { far: null, land: null };
-    const far = t.clone();
-    far.repeat.set((size + off * 2) / 4, (size + off * 2) / 4);
-    far.needsUpdate = true;
-    t.repeat.set(size / 4, size / 4);
-    return { far, land: t };
+    const far = t?.clone() ?? null;
+    if (far) { far.repeat.set((size + off * 2) / 4, (size + off * 2) / 4); far.needsUpdate = true; }
+    t?.repeat.set(size / 4, size / 4);
+    return {
+      far: withGrassVariation(new THREE.MeshStandardMaterial({ color: "#86a865", map: far })),
+      land: withGrassVariation(new THREE.MeshStandardMaterial({ color: "#a3cf6e", map: t })),
+    };
   }, [size, off]);
   return (
     <>
       {/* Land beyond yours, out to the edge of the 50×50 world, which ends in a soil edge (nothing beyond it). */}
       <mesh rotation-x={-Math.PI / 2} position={[size / 2, -0.02, size / 2]} receiveShadow>
         <planeGeometry args={[size + off * 2, size + off * 2]} />
-        <meshStandardMaterial color="#86a865" map={grass.far} />
+        <primitive object={grass.far} attach="material" />
       </mesh>
       <mesh geometry={BOX} material={mat("#6b4f35")} position={[size / 2, -0.04 - 0.6, size / 2]} scale={[size + off * 2, 1.2, size + off * 2]} />
       {/* Your land */}
       <mesh rotation-x={-Math.PI / 2} position={[size / 2, 0, size / 2]} receiveShadow userData={{ ground: true }}>
         <planeGeometry args={[size, size]} />
-        <meshStandardMaterial color="#a3cf6e" map={grass.land} />
+        <primitive object={grass.land} attach="material" />
       </mesh>
       {/* Grid lines never take taps (a line's hit area is a whole tile wide, so it would block cars and buildings). */}
       {showGrid && <lineSegments geometry={lines} material={GRID_MAT} raycast={() => null} />}
@@ -1196,7 +1198,7 @@ function bankMaterial() {
     map.repeat.set(1, 1);
     map.needsUpdate = true;
   }
-  bankMat = new THREE.MeshStandardMaterial({ vertexColors: true, map });
+  bankMat = withGrassVariation(new THREE.MeshStandardMaterial({ vertexColors: true, map }));
   return bankMat;
 }
 function bankGeometry(tiles: Lot[], rounds: RoundEnd[], roads: Set<string>, size: number) {
