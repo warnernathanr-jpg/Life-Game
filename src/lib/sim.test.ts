@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Lot } from "./roads";
-import { citizensFrom, clockText, decide, MAX_CITIZENS, placesFrom, roadPath, travelMode, type Place } from "./sim";
+import { citizensFrom, clockText, decide, MAX_CITIZENS, placesFrom, residentsOf, roadPath, travelMode, type Place } from "./sim";
 
 const types = [
   { id: "road", name: "Road", category: "road" as const, population: 0, jobs: 0 },
@@ -43,6 +43,32 @@ describe("city simulation", () => {
   it("caps the number of simulated citizens", () => {
     const many: Lot[] = Array.from({ length: 40 }, (_, i) => ({ id: `h${i}`, type_id: "cottage", x: i, y: 0, w: 1, h: 1 }));
     expect(citizensFrom(placesFrom(many, types)).length).toBeLessThanOrEqual(MAX_CITIZENS);
+  });
+
+  it("lists a home's full population, matching the simulated residents", () => {
+    const tower = placesFrom([{ id: "tower", type_id: "tower", x: 0, y: 0, w: 2, h: 2 }], [
+      ...types,
+      { id: "tower", name: "High-Rise", category: "residential" as const, population: 120, jobs: 0 },
+    ])[0];
+    const all = residentsOf(tower);
+    expect(all).toHaveLength(120);
+    const walking = citizensFrom(placesFrom(lots, types)).filter((c) => c.homeId === "home-a");
+    for (const c of walking) {
+      const r = residentsOf(byId.get("home-a")!).find((x) => x.id === c.id)!;
+      expect([r.name, r.age]).toEqual([c.name, c.age]);
+    }
+  });
+
+  it("doesn't leave big apartments empty when many small homes come first (player report)", () => {
+    // Like a live city: 88 small homes in the north, six 120-person high-rises at the bottom of the map.
+    const t = [...types, { id: "highrise", name: "High-Rise", category: "residential" as const, population: 120, jobs: 0 }];
+    const city: Lot[] = [
+      ...Array.from({ length: 88 }, (_, i) => ({ id: `c${i}`, type_id: "cottage", x: i % 20, y: Math.floor(i / 20), w: 1, h: 1 })),
+      ...Array.from({ length: 6 }, (_, i) => ({ id: `t${i}`, type_id: "highrise", x: i * 3, y: 30, w: 2, h: 2 })),
+    ];
+    const people = citizensFrom(placesFrom(city, t));
+    expect(people.length).toBe(MAX_CITIZENS);
+    for (let i = 0; i < 6; i++) expect(people.filter((c) => c.homeId === `t${i}`).length).toBeGreaterThanOrEqual(8);
   });
 
   it("routes along roads only", () => {

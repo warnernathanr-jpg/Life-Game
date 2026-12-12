@@ -106,7 +106,7 @@ import {
 } from "../actions";
 import type { City3DHandle } from "./city-3d";
 import { useConfirm } from "@/components/confirm";
-import { citizensFrom, placesFrom, roleText } from "@/lib/sim";
+import { citizensFrom, homeRoleText, placesFrom, residentsOf, roleText } from "@/lib/sim";
 import { BuildOverlay } from "./build-overlay";
 import type { CitizenInfo } from "./traffic";
 import {
@@ -1322,15 +1322,21 @@ export function CityBoard(props: {
     age: c.age,
     line,
   });
+  const simulatedById = new Map(citizens.map((c) => [c.id, c]));
   const people = !selectedPlace
     ? undefined
     : selectedPlace.homes > 0
       ? {
           title: "Who lives here",
           empty: "Nobody yet.",
-          list: citizens
-            .filter((c) => c.homeId === selectedPlace.id)
-            .map((c) => person(c, roleText(c, placeById))),
+          // Everyone who lives here (the building's full population). Only some are out walking the streets, and
+          // only those can be followed with Find.
+          list: residentsOf(selectedPlace).map((r) => {
+            const c = simulatedById.get(r.id);
+            return c
+              ? person(c, roleText(c, placeById))
+              : { ...person(r, homeRoleText(r)), findable: false };
+          }),
         }
       : selectedPlace.school
         ? {

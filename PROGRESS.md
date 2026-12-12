@@ -273,6 +273,10 @@ _Last updated: 2026-12-12_
   where, arrival time; a yellow marker follows them and their destination is outlined. Tapping a **home** lists who lives
   there, a **workplace** who works there, a **school** its students; "Find →" opens that person's card.
 - Fix: the ground grid lines took every tap first (a line's hit area is a tile wide); they now ignore taps.
+- Fix (2026-12-12): in big cities a High-Rise showed 1 or no residents. The 80 simulated walkers were handed out in map
+  order with at least one per home, so small homes used them all up before the apartments. Now they're shared in
+  proportion to home size (`simulatedCounts`), and tapping a home lists its whole population (`residentsOf`); only the
+  ones out walking have "Find →".
 - **In-app confirmations** (`src/components/confirm.tsx`, `useConfirm()`) replace the browser's popups: demolish, bulldoze,
   buy land, delete task, give up focus. Escape cancels without also leaving full screen.
 - Bridges' Demolish button says "Take down (back to water)" (it showed a refund it doesn't give).

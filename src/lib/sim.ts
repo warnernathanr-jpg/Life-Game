@@ -118,6 +118,57 @@ export function placesFrom(lots: Lot[], types: Pick<BuildingTypeRow, "id" | "nam
   return out.sort((a, b) => a.y - b.y || a.x - b.x || a.id.localeCompare(b.id));
 }
 
+/**
+ * Everyone who lives in a home (its full population), the same people every time. Only some of them are simulated
+ * walking around (see citizensFrom); they're always the first ones of this list, so names and ages match.
+ */
+export function residentsOf(h: Place): Citizen[] {
+  const r = rng(hashString(h.id));
+  const family = LAST[Math.floor(r() * LAST.length)];
+  const out: Citizen[] = [];
+  for (let i = 0; i < h.homes; i++) {
+    // Two adults, then children and the odd grandparent or roommate.
+    const age = i < 2 ? 22 + Math.floor(r() * 45) : r() < 0.7 ? 5 + Math.floor(r() * 13) : 18 + Math.floor(r() * 70);
+    const last = i < 3 || r() < 0.6 ? family : LAST[Math.floor(r() * LAST.length)];
+    const seed = hashString(`${h.id}:${i}`);
+    out.push({
+      id: `${h.id}:${i}`,
+      name: `${FIRST[seed % FIRST.length]} ${last}`,
+      age,
+      homeId: h.id,
+      workId: null,
+      schoolId: null,
+      shirt: SHIRTS[(seed >>> 4) % SHIRTS.length],
+      car: CARS[(seed >>> 8) % CARS.length],
+      seed,
+    });
+  }
+  return out;
+}
+
+/**
+ * How many of each home's residents are simulated, at most MAX_CITIZENS in all, shared in proportion to home size
+ * (rounded down, then the spare places go to homes with nobody yet, biggest leftover first). In a big city some small
+ * homes get no walkers, rather than the biggest buildings (late in position order) being left empty as they were.
+ */
+export function simulatedCounts(homes: Place[]): number[] {
+  const total = homes.reduce((s, h) => s + h.homes, 0);
+  if (total <= MAX_CITIZENS) return homes.map((h) => h.homes);
+  const share = MAX_CITIZENS / total;
+  const counts = homes.map((h) => Math.floor(h.homes * share));
+  let left = MAX_CITIZENS - counts.reduce((s, n) => s + n, 0);
+  const order = homes
+    .map((h, i) => ({ i, rest: h.homes * share - counts[i], empty: counts[i] === 0 }))
+    // Homes with nobody yet first, then the biggest leftover share; ties keep position order.
+    .sort((a, b) => Number(b.empty) - Number(a.empty) || b.rest - a.rest || a.i - b.i);
+  for (const o of order) {
+    if (left <= 0) break;
+    counts[o.i] += 1;
+    left -= 1;
+  }
+  return counts;
+}
+
 /** Residents of every home (capped), with jobs at reachable workplaces and school places for children. */
 export function citizensFrom(places: Place[]): Citizen[] {
   const homes = places.filter((p) => p.homes > 0);
@@ -128,28 +179,10 @@ export function citizensFrom(places: Place[]): Citizen[] {
   const universities = schoolsOf("university");
   const openJobs = new Map(workplaces.map((w) => [w.id, w.jobs]));
   const out: Citizen[] = [];
-  const total = homes.reduce((s, h) => s + h.homes, 0);
-  const share = total > MAX_CITIZENS ? MAX_CITIZENS / total : 1;
-  for (const h of homes) {
-    const r = rng(hashString(h.id));
-    const n = Math.max(1, Math.round(h.homes * share));
-    const family = LAST[Math.floor(r() * LAST.length)];
-    for (let i = 0; i < n && out.length < MAX_CITIZENS; i++) {
-      // Two adults, then children and the odd grandparent or roommate.
-      const age = i < 2 ? 22 + Math.floor(r() * 45) : r() < 0.7 ? 5 + Math.floor(r() * 13) : 18 + Math.floor(r() * 70);
-      const last = i < 3 || r() < 0.6 ? family : LAST[Math.floor(r() * LAST.length)];
-      const seed = hashString(`${h.id}:${i}`);
-      const c: Citizen = {
-        id: `${h.id}:${i}`,
-        name: `${FIRST[seed % FIRST.length]} ${last}`,
-        age,
-        homeId: h.id,
-        workId: null,
-        schoolId: null,
-        shirt: SHIRTS[(seed >>> 4) % SHIRTS.length],
-        car: CARS[(seed >>> 8) % CARS.length],
-        seed,
-      };
+  const counts = simulatedCounts(homes);
+  homes.forEach((h, hi) => {
+    for (const c of residentsOf(h).slice(0, counts[hi])) {
+      const { age, seed } = c;
       // Children 5–13 go to elementary school, 14–17 to high school (elementary if there's none); some young adults study.
       const pickOf = (list: Place[]) => (list.length ? list[seed % list.length].id : null);
       if (age >= 5 && age < 14) c.schoolId = pickOf(elementary);
@@ -171,7 +204,7 @@ export function citizensFrom(places: Place[]): Citizen[] {
       }
       out.push(c);
     }
-  }
+  });
   return out;
 }
 
@@ -342,6 +375,14 @@ export function clockText(t: number): string {
 }
 
 /** Who a citizen is, in a few words: "Works at Corner Shop", "Student at School", "Retired"… */
+/** A line for a resident who stays home off-screen (not simulated, so no job or school is picked for them). */
+export function homeRoleText(c: Citizen): string {
+  if (c.age < 5) return "Little one";
+  if (c.age < 18) return "Goes to school";
+  if (c.age >= 67) return "Retired";
+  return "Lives here";
+}
+
 export function roleText(c: Citizen, places: Map<string, Place>): string {
   if (c.workId) return `Works at ${places.get(c.workId)?.name ?? "a business"}`;
   if (c.age < 5) return "Little one";
