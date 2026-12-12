@@ -164,8 +164,9 @@ function Teacups({ colors }: { colors: string[] }) {
 /** The plaza fountain: a stone basin with water and a two-tier column. */
 function Fountain() {
   return (
-    <group position={[-0.25, 0.02, -0.15]}>
-      <Cyl p={[0, 0, 0]} r={0.55} h={0.008} c="#b9876a" />
+    // Sits on top of the paving (0.028) and the promenade (0.03): the brick circle rises clear of both, so no layer flickers.
+    <group position={[-0.25, 0.03, -0.15]}>
+      <Cyl p={[0, 0, 0]} r={0.55} h={0.006} c="#b9876a" />
       <Cyl p={[0, 0, 0]} r={0.26} h={0.07} c="#d6d3d1" />
       <Cyl p={[0, 0.02, 0]} r={0.23} h={0.055} c="#60a5fa" />
       <Cyl p={[0, 0.07, 0]} r={0.04} h={0.12} c="#d6d3d1" />
@@ -1050,7 +1051,7 @@ const MODELS: Record<string, Maker> = {
       <B p={[0, 0, 0]} s={[3.94, 0.02, 3.94]} c="#7fb069" />
       <B p={[0, 0.02, -0.1]} s={[3.5, 0.008, 3.3]} c="#ddd2ba" />
       <B p={[0, 0.02, 1.7]} s={[0.84, 0.01, 0.5]} c="#c9b38f" />
-      <B p={[0, 0.02, 0.85]} s={[0.5, 0.01, 1.4]} c="#c9b38f" />
+      <B p={[0, 0.02, 0.98]} s={[0.5, 0.01, 1.16]} c="#c9b38f" />
       <ParkHedge />
       <ParkGate c={p.roof} accent={p.accent} />
       <Fountain />
