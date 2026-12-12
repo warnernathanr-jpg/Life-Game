@@ -1386,7 +1386,7 @@ function Wilds({ size, occupied, rounds }: { size: number; occupied: Map<string,
               const tz = y + 0.2 + h(x, y, 50 + i) * 0.6;
               const sc = 0.8 + h(x, y, 60 + i) * 0.7;
               const tint = h(x, y, 90 + i);
-              trunk.push(m(tx, 0.09 * sc, tz, 0.08 * sc, 0.18 * sc, 0.08 * sc));
+              trunk.push(m(tx, 0.13 * sc, tz, 0.08 * sc, 0.26 * sc, 0.08 * sc)); // reaches up into the crown
               if (h(x, y, 70 + i) < 0.45) {
                 pine.push(m(tx, 0.42 * sc, tz, 0.34 * sc, 0.58 * sc, 0.34 * sc, h(x, y, 80 + i) * 6));
                 pineC.push(FOLIAGE_ON ? FIR_GREENS[Math.floor(tint * FIR_GREENS.length)] : "#1f5f2a");

@@ -1130,6 +1130,9 @@ _Last updated: 2026-12-12_
   leafy plants with blossoms (following a picked color scheme).
 - Cost (standard quality): 50x50 test city 729 → 757 draw calls, 2.17M → 2.40M triangles; a 10x10 city with lots of forest
   313 → 325 calls, 175k → about 400k triangles. `/dev-render?tree=none|shape|real` compares. Not checked on a real phone.
+- **Fix (2026-12-12)**: gable roofs on the rebuilt homes looked detached: the shared prism under them was wound inside out, so its
+  gable-end triangles were culled and you could see under the roof. Forest trees past the edge had trunks too short for the new
+  crowns (crowns floated); trunks now reach into them, and tile trees' crowns sit a little lower.
 
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate

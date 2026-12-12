@@ -162,7 +162,7 @@ export function Tree({ p, s = 1, pine, crown = "#22c55e" }: { p: V3; s?: number;
       {tall ? (
         <mesh geometry={LEAF_TALL} material={leafMat(green)} position={[0, 0.42 * v, 0]} scale={[0.32 * v, 0.5 * v, 0.32 * v]} castShadow />
       ) : (
-        <mesh geometry={LEAF_CROWN} material={leafMat(green)} position={[0, 0.34 * v, 0]} scale={[0.43 * v, 0.36 * v, 0.43 * v]} castShadow />
+        <mesh geometry={LEAF_CROWN} material={leafMat(green)} position={[0, 0.31 * v, 0]} scale={[0.43 * v, 0.36 * v, 0.43 * v]} castShadow />
       )}
     </group>
   );
