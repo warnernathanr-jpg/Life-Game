@@ -1,26 +1,29 @@
-// PROTOTYPE: alternative building looks, picked by ?bld= on the dev render page only.
-//   detail  = framed windows, doors with steps (built from extra boxes)
-//   tex     = world-space surface detail in the material (siding, shingles, tower window grids, glass)
-//   soft    = rounded boxes, smooth shading, a darker base on walls
+// Surface detail for building materials, drawn in the shader from world position (so it needs no UVs, works the same
+// on every box size and survives batching into instanced meshes): lap siding on walls, shingle rows on roofs, a window
+// grid on tower glass, and darker reflective glass for windows. Lines fade out once they'd be closer than ~2 pixels, so
+// a zoomed-out city doesn't shimmer. Only building parts use these (see `BuildingSurfaces` in models.tsx); roads,
+// vehicles and markers keep plain materials.
+import { createContext } from "react";
 import * as THREE from "three";
 
-export const BLD: string | null =
-  typeof window !== "undefined" && window.location.pathname.startsWith("/dev-render")
-    ? new URLSearchParams(window.location.search).get("bld")
-    : null;
+/** True inside a building model: its boxes get surface detail and framed windows / doors. */
+export const BuildingSurfaces = createContext(false);
 
 export const WIN_COLORS = new Set(["#bfdbfe", "#93c5fd", "#bae6fd"]);
 
 export type SurfaceKind = "wall" | "roof" | "glass" | "win";
 
-const VERT_DECL = "varying vec3 vBWP;\nvarying vec3 vBWN;\n";
+const VERT_DECL = "varying vec3 vBWP;\nvarying vec3 vBWN;\nvarying float vBH;\n";
 const VERT_BODY = `
   vec4 bwp = vec4(transformed, 1.0);
   vec3 bwn = objectNormal;
+  vec3 bup = vec3(0.0, 1.0, 0.0);
   #ifdef USE_INSTANCING
     bwp = instanceMatrix * bwp;
     bwn = mat3(instanceMatrix) * bwn;
+    bup = mat3(instanceMatrix) * bup;
   #endif
+  vBH = length(mat3(modelMatrix) * bup); // the box's height in the world (unit box geometry)
   bwp = modelMatrix * bwp;
   vBWP = bwp.xyz;
   vBWN = normalize(mat3(modelMatrix) * bwn);
@@ -38,17 +41,20 @@ float lines(float v, float step, float width) {
 }
 `;
 
-function frag(kind: SurfaceKind, soft: boolean): string {
+/** Ground, paving and planting colors used inside models: no siding lines on these. */
+export const PLAIN_COLORS = new Set([
+  "#d6d3d1", "#4b5563", "#65a30d", "#4ade80", "#e7e5e4", "#38bdf8", "#4d7c0f", "#22c55e", "#16a34a", "#15803d", "#86efac", "#a3e635",
+]);
+
+function frag(kind: SurfaceKind): string {
   const common = `vec3 N = normalize(vBWN); vec3 P = vBWP; float side = 1.0 - step(0.5, abs(N.y));
     float hz = abs(N.x) > abs(N.z) ? P.z : P.x;`;
-  if (soft) {
-    return `${common}
-      diffuseColor.rgb *= mix(1.0, mix(0.72, 1.0, smoothstep(0.0, 0.32, P.y)), side);`;
-  }
   switch (kind) {
     case "wall":
       return `${common}
-        float sid = lines(P.y, 0.05, 0.12) * side;
+        // Lap siding on low buildings; on tall ones (towers, hospitals) faint floor bands instead.
+        float tall = step(0.9, vBH);
+        float sid = mix(lines(P.y, 0.05, 0.12), 0.6 * lines(P.y, 0.24, 0.07), tall) * side;
         float speck = bn(vec2(hz, P.y) * 40.0 + P.xz * 3.0);
         diffuseColor.rgb *= (1.0 - 0.16 * sid) * (0.95 + 0.07 * speck);`;
     case "roof": {
@@ -74,11 +80,8 @@ function frag(kind: SurfaceKind, soft: boolean): string {
   }
 }
 
-/** Patch a building material for the tex / soft prototypes. */
-export function applyLook(m: THREE.MeshStandardMaterial, kind: SurfaceKind) {
-  const soft = BLD === "soft";
-  if (!BLD?.includes("tex") && !soft) return;
-  if (soft) m.flatShading = false;
+/** Give a building material its surface detail. */
+export function applySurface(m: THREE.MeshStandardMaterial, kind: SurfaceKind) {
   if (kind === "win" || kind === "glass") {
     m.roughness = 0.2;
     m.metalness = 0.4;
@@ -86,7 +89,7 @@ export function applyLook(m: THREE.MeshStandardMaterial, kind: SurfaceKind) {
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = VERT_DECL + sh.vertexShader.replace("#include <worldpos_vertex>", `#include <worldpos_vertex>\n${VERT_BODY}`);
     sh.fragmentShader =
-      VERT_DECL + NOISE + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>\n{${frag(kind, soft)}}`);
+      VERT_DECL + NOISE + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>\n{${frag(kind)}}`);
   };
-  m.customProgramCacheKey = () => `bld-${BLD}-${kind}`;
+  m.customProgramCacheKey = () => `bsurf-${kind}`;
 }

@@ -4,13 +4,12 @@
 // Each model is centred on its footprint at y = 0. Geometries and materials are shared
 // module-wide so a big city doesn't allocate thousands of them.
 import { Billboard } from "@react-three/drei";
-import { memo } from "react";
+import { memo, useContext } from "react";
 import * as THREE from "three";
 import { CATALOG_HEIGHT, CATALOG_MODELS } from "./models-catalog";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { BLD, WIN_COLORS, applyLook } from "./building-looks";
+import { BuildingSurfaces, PLAIN_COLORS, WIN_COLORS, applySurface, type SurfaceKind } from "./building-looks";
 
-const BOX: THREE.BufferGeometry = BLD === "soft" ? new RoundedBoxGeometry(1, 1, 1, 1, 0.08) : new THREE.BoxGeometry(1, 1, 1);
+const BOX = new THREE.BoxGeometry(1, 1, 1);
 const PYRAMID = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4);
 const CYLINDER = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
 const CROWN = new THREE.IcosahedronGeometry(0.5, 0);
@@ -23,8 +22,10 @@ const MARK_WHITE = new THREE.MeshBasicMaterial({ color: "#ffffff" });
 const HIT_ONLY = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
 
 const materials = new Map<string, THREE.MeshStandardMaterial>();
-export function mat(color: string, opts: { metal?: boolean; flat?: boolean; roof?: boolean } = {}) {
-  const k = `${color}${opts.metal ? "m" : ""}${opts.roof ? "r" : ""}`;
+/** A shared material. `surface` adds building surface detail (building-looks.ts); `roof` is short for surface "roof". */
+export function mat(color: string, opts: { metal?: boolean; flat?: boolean; roof?: boolean; surface?: SurfaceKind } = {}) {
+  const surface = opts.roof ? "roof" : opts.surface;
+  const k = `${color}${opts.metal ? "m" : ""}${surface ? `:${surface}` : ""}`;
   let m = materials.get(k);
   if (!m) {
     m = new THREE.MeshStandardMaterial({
@@ -33,7 +34,7 @@ export function mat(color: string, opts: { metal?: boolean; flat?: boolean; roof
       metalness: opts.metal ? 0.35 : 0,
       flatShading: true,
     });
-    applyLook(m, opts.metal ? "glass" : opts.roof ? "roof" : WIN_COLORS.has(color) ? "win" : "wall");
+    if (surface) applySurface(m, surface);
     materials.set(k, m);
   }
   return m;
@@ -41,10 +42,9 @@ export function mat(color: string, opts: { metal?: boolean; flat?: boolean; roof
 
 export type V3 = [number, number, number];
 
-/** A box with its base at y (position = centre of the bottom face). */
 const DOOR_COLORS = new Set<string>(["#7c2d12", "#1e3a5f", "#14532d", "#7f1d1d", "#3f3f46", "#713f12"]);
 const TRIM = "#f8fafc";
-/** PROTOTYPE (detail): a window with a white frame, glazing bars and a sill, in place of a flat blue box. */
+/** A window with a white frame, glazing bars and a sill, in place of a flat blue box with a white frame, glazing bars and a sill, in place of a flat blue box. */
 function DetailWindow({ p, s }: { p: V3; s: V3 }) {
   const alongX = s[2] <= s[0];
   const w = alongX ? s[0] : s[2];
@@ -54,7 +54,7 @@ function DetailWindow({ p, s }: { p: V3; s: V3 }) {
     <B key={k} p={alongX ? [p[0] + dx, p[1] + dy, p[2]] : [p[0], p[1] + dy, p[2] + dx]} s={alongX ? [bw, bh, bt] : [bt, bh, bw]} c={c} metal={metal} raw />
   );
   const f = Math.min(0.018, w * 0.12);
-  const parts = [box(0, 0, w, h, t, "#3f5f80", "g", true)];
+  const parts = [box(0, 0, w, h, t, "#93c5fd", "g")];
   parts.push(box(0, -f * 0.5, w + f * 2, f, t * 2.2, TRIM, "fb"), box(0, h - f * 0.5, w + f * 2, f, t * 2.2, TRIM, "ft"));
   parts.push(box(-w / 2 - f / 2, 0, f, h, t * 2.2, TRIM, "fl"), box(w / 2 + f / 2, 0, f, h, t * 2.2, TRIM, "fr"));
   const bars = w > 0.22 ? Math.round(w / 0.15) - 1 : 1;
@@ -63,7 +63,7 @@ function DetailWindow({ p, s }: { p: V3; s: V3 }) {
   if (h < 0.25) parts.push(box(0, -f * 1.2, w + f * 4, f * 0.9, t + 0.05, TRIM, "sill"));
   return <>{parts}</>;
 }
-/** PROTOTYPE (detail): a door with a frame, a knob and a step. */
+/** A door with a frame, a brass knob and a step with a frame, a knob and a step. */
 function DetailDoor({ p, s, c }: { p: V3; s: V3; c: string }) {
   const alongX = s[2] <= s[0];
   const w = alongX ? s[0] : s[2];
@@ -84,13 +84,21 @@ function DetailDoor({ p, s, c }: { p: V3; s: V3; c: string }) {
   );
 }
 
+/**
+ * A box with its base at y (position = centre of the bottom face). Inside a building model, thin window- and
+ * door-colored boxes become framed windows and doors, and the box gets surface detail for what it looks like it is.
+ */
 export function B({ p, s, c, metal, raw }: { p: V3; s: V3; c: string; metal?: boolean; raw?: boolean }) {
-  if (BLD?.includes("detail") && !raw && Math.min(s[0], s[2]) <= 0.03 && s[1] >= 0.05) {
+  const inBuilding = useContext(BuildingSurfaces);
+  if (inBuilding && !raw && Math.min(s[0], s[2]) <= 0.03 && s[1] >= 0.05) {
     if (WIN_COLORS.has(c)) return <DetailWindow p={p} s={s} />;
     if (DOOR_COLORS.has(c)) return <DetailDoor p={p} s={s} c={c} />;
   }
+  const surface: SurfaceKind | undefined = !inBuilding
+    ? undefined
+    : metal ? "glass" : WIN_COLORS.has(c) ? "win" : PLAIN_COLORS.has(c) ? undefined : "wall";
   return (
-    <mesh geometry={BOX} material={mat(c, { metal })} position={[p[0], p[1] + s[1] / 2, p[2]]} scale={s} castShadow receiveShadow />
+    <mesh geometry={BOX} material={mat(c, { metal, surface })} position={[p[0], p[1] + s[1] / 2, p[2]]} scale={s} castShadow receiveShadow />
   );
 }
 export function Roof({ p, s, c }: { p: V3; s: V3; c: string }) {
@@ -291,7 +299,18 @@ export const MODEL_HEIGHT: Record<string, number> = {
   ...CATALOG_HEIGHT,
 };
 
-function Model({ typeId, seed, join }: { typeId: string; seed: number; join?: { left: boolean; right: boolean } }) {
+/** Sculptures and landmarks stay smooth (no siding or framed windows). */
+const NO_SURFACE_IDS = new Set(["founders_statue", "monument", "crystal_spire", "welcome_arch", "fountain"]);
+
+function Model(props: { typeId: string; seed: number; join?: { left: boolean; right: boolean } }) {
+  return (
+    <BuildingSurfaces.Provider value={!NO_SURFACE_IDS.has(props.typeId)}>
+      <ModelParts {...props} />
+    </BuildingSurfaces.Provider>
+  );
+}
+
+function ModelParts({ typeId, seed, join }: { typeId: string; seed: number; join?: { left: boolean; right: boolean } }) {
   const catalog = CATALOG_MODELS[typeId];
   if (catalog) return catalog(seed);
   const { wall, roof, facade, awning, band, glass, glassTop, siding, sidingDark, accent } = colorsFor(seed);
