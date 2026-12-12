@@ -1550,7 +1550,6 @@ export function CityBoard(props: {
               previewOk={draftPlan ? draftPlan.ok : true}
               overlay={full ? layerCells : null}
               sim={sim}
-              minutes={12 * 60}
               showGrid={!scenic}
             />
             {strokeInfo && (

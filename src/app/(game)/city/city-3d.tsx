@@ -21,7 +21,7 @@ import { ZooAnimals } from "./zoo-animals";
 import { FountainWater } from "./fountain-water";
 import { ParkRides } from "./park-rides";
 import { palFor } from "./models-catalog";
-import { DayNight, GRID_MAT, StreetLights } from "./day-night";
+import { DayNight, GRID_MAT, StreetLights, useSun, WATER_LIGHT } from "./day-night";
 import { RoadControls } from "./road-controls";
 import { CityGraphics, grassTexture } from "./graphics";
 import type { RoadControlKind } from "@/lib/database.types";
@@ -70,8 +70,6 @@ export type City3DProps = {
   showGrid?: boolean;
   /** Stop signs and traffic lights by tile key. */
   controls?: Map<string, RoadControlKind>;
-  /** City clock (minutes since midnight) for daylight and night lights. */
-  minutes?: number;
 };
 
 export type City3DHandle = { zoom: (factor: number) => void; rotate: (radians: number) => void; reset: () => void };
@@ -150,6 +148,7 @@ export default City3D;
 function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle> }) {
   const { size, lots, needsRoad, understaffed, input } = props;
   const roads = useMemo(() => roadSet(lots), [lots]);
+  const sun = useSun();
   const transit = useMemo(() => transitShare(lots), [lots]);
   const buildings = useMemo(() => lots.filter((l) => !isRoadType(l.type_id) && l.type_id !== WATER_TYPE), [lots]);
   // Bridges stand on water, so the pond keeps flowing underneath them.
@@ -349,7 +348,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
   return (
     <>
       <CameraRig size={size} handleRef={props.handleRef} panEnabled={input === "point"} painting={input === "stroke" && (props.strokeColor === "demolish" || props.paintTypeId === "tree" || props.paintTypeId === "water")} />
-      <DayNight minutes={props.minutes ?? 12 * 60} size={size} />
+      <DayNight sun={sun} size={size} />
 
       <group
         onPointerMove={onMove}
@@ -364,7 +363,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         <Roads tiles={roadTiles.four} roads={roads} variant="four" />
         <Water tiles={waterTiles} roads={roads} rounds={roundEnds} size={size} />
         <Bridges tiles={bridgeTiles} roads={roads} typeAt={byTile} />
-        <StreetLights lots={lots} roads={roads} minutes={props.minutes ?? 12 * 60} />
+        <StreetLights lots={lots} roads={roads} night={sun.night} />
         {props.controls && props.controls.size > 0 && <RoadControls controls={props.controls} />}
         {props.sim && <Traffic sim={props.sim} roads={roads} controls={props.controls} transit={transit} />}
         {props.sim && <Taxis places={props.sim.places} roads={roads} paused={props.sim.paused} />}
@@ -407,7 +406,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         ))}
         </group>
       </group>
-      <CityGraphics size={size} version={lots} />
+      <CityGraphics size={size} version={lots} sun={sun} />
 
       {props.selectedId && <Selection lot={lots.find((l) => l.id === props.selectedId)} />}
       {props.dimmedId && <Selection lot={lots.find((l) => l.id === props.dimmedId)} color="#f59e0b" />}
@@ -1030,7 +1029,7 @@ const waterTime = { value: 0 };
  * (a per-vertex "shallow" value) and a soft foam line breathing along the shore.
  */
 const WATER_MATERIAL = new THREE.ShaderMaterial({
-  uniforms: { uTime: waterTime },
+  uniforms: { uTime: waterTime, uLight: WATER_LIGHT },
   vertexShader: `
     attribute float aShallow;
     varying float vShallow;
@@ -1042,6 +1041,7 @@ const WATER_MATERIAL = new THREE.ShaderMaterial({
     }`,
   fragmentShader: `
     uniform float uTime;
+    uniform vec3 uLight;
     varying float vShallow;
     varying vec2 vXZ;
     void main() {
@@ -1052,7 +1052,7 @@ const WATER_MATERIAL = new THREE.ShaderMaterial({
       // Shore foam: a thin light band that slowly moves in and out.
       float edge = vShallow + 0.06 * sin(uTime * 1.4 + vXZ.x * 3.0 + vXZ.y * 2.3);
       float foam = smoothstep(0.95, 1.0, edge);
-      col = mix(col, vec3(0.55, 0.72, 0.78), foam * 0.35);
+      col = mix(col, vec3(0.55, 0.72, 0.78), foam * 0.35) * uLight;
       gl_FragColor = vec4(col, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

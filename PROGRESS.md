@@ -1131,6 +1131,20 @@ _Last updated: 2026-12-12_
 - Cost (standard quality): 50x50 test city 729 → 757 draw calls, 2.17M → 2.40M triangles; a 10x10 city with lots of forest
   313 → 325 calls, 175k → about 400k triangles. `/dev-render?tree=none|shape|real` compares. Not checked on a real phone.
 
+### 81. Day and night on the player's real clock (2026-12-12)
+- The 3D city's light follows the player's **real local time** (`useSun()` in `city/day-night.tsx`, checked every minute and when
+  the app comes back to the front). Sunrise and sunset come from the date (`src/lib/sun.ts`: about 40° latitude, ~9.3 h days
+  in December to ~14.7 h in June, flipped for southern time zones, an hour later during daylight saving), 4 unit tests.
+- The sun rises in the east, crosses the south and sets in the south-west (kept on the side the default view looks from, so
+  visible walls catch the low light), higher in summer; shadows never longer than a 7° sun. Around sunrise and sunset the light,
+  sky, clouds and ponds turn golden; at night a cool moonlight and brighter sky fill keep the city readable.
+- **Sky** (`graphics.tsx`): the gradient, haze color, image light and exposure follow the time of day, with stars at night.
+- **After dark**: about 6 in 10 windows light up warm (per window, seeded by its position, in the window shader in
+  `building-looks.ts`, `setNightLook()`), glass towers light up in patches floor by floor, glass reflections dim, street lights
+  pool light on the road, shop lamps and car lights glow; on High quality lit windows and lamps bloom. No real lights are added:
+  same draw calls day and night (595 vs 596 on the 24x24 test city, Standard).
+- `?time=19:30` on `/city` or `/play` previews another time of day.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
@@ -1142,7 +1156,7 @@ _Last updated: 2026-12-12_
    landmarks that can't be bought, a timeline of accomplishments. **Phase C**: the 7 city stages (Settlement → Capital)
    and the full catalog (~35 buildings + infrastructure) with 3D models. **Phase D**: construction timers, passive
    income for cosmetics. **Phase E**: friends' cities and seasonal events.
-4. Little cars on roads, day/night lighting, CC0 3D models (e.g. Kenney city kit).
+4. CC0 3D models (e.g. Kenney city kit).
 5. City depth: adjacency effects (shops near homes, industry far from them), small passive income.
 6. Polish: building animations, phone app (PWA) and reminders.
 
