@@ -1136,6 +1136,9 @@ _Last updated: 2026-12-12_
 - **Starter homes' fronts** (2026-12-12, owner's request): the Small Cottage and Starter House have no driveway pad any more; every
   house's front walk lines up with its door (`HOUSE_LAYOUT` in `lot-dressing.tsx`), and the front bush sits in the corner away from
   the door instead of in front of it.
+- **Roads flush with the ground** (2026-12-12, owner's request): roads, bridges, street lights, road controls and all traffic sit
+  0.024 lower (`ROAD_DROP` in `city-3d.tsx`), so the asphalt is level with the lawn instead of on a raised slab; curbs are a lower
+  step (0.03) and walkers stand on the lowered sidewalk.
 
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
