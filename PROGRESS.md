@@ -1133,6 +1133,12 @@ _Last updated: 2026-12-12_
 - **Fix (2026-12-12)**: gable roofs on the rebuilt homes looked detached: the shared prism under them was wound inside out, so its
   gable-end triangles were culled and you could see under the roof. Forest trees past the edge had trunks too short for the new
   crowns (crowns floated); trunks now reach into them, and tile trees' crowns sit a little lower.
+- **Starter homes' fronts** (2026-12-12, owner's request): the Small Cottage and Starter House have no driveway pad any more; every
+  house's front walk lines up with its door (`HOUSE_LAYOUT` in `lot-dressing.tsx`), and the front bush sits in the corner away from
+  the door instead of in front of it.
+- **Roads flush with the ground** (2026-12-12, owner's request): roads, bridges, street lights, road controls and all traffic sit
+  0.024 lower (`ROAD_DROP` in `city-3d.tsx`), so the asphalt is level with the lawn instead of on a raised slab; curbs are a lower
+  step (0.03) and walkers stand on the lowered sidewalk.
 
 ### 81. Day and night on the player's real clock (2026-12-12)
 - The 3D city's light follows the player's **real local time** (`useSun()` in `city/day-night.tsx`, checked every minute and when

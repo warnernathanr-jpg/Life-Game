@@ -17,9 +17,9 @@ const SPHERE = new THREE.SphereGeometry(1, 8, 6);
 const HOUSES = new Set(["small_cottage", "cottage", "suburban", "luxury"]);
 /** Front wall depth and door position of each house model (see models.tsx / models-catalog.tsx). */
 const HOUSE_LAYOUT: Record<string, { front: number; door: number; drive: boolean; lawn?: boolean }> = {
-  small_cottage: { front: 0.21, door: 0, drive: true },
-  cottage: { front: 0.25, door: 0, drive: true },
-  suburban: { front: 0.17, door: -0.12, drive: false, lawn: true },
+  small_cottage: { front: 0.21, door: -0.08, drive: false },
+  cottage: { front: 0.25, door: -0.1, drive: false },
+  suburban: { front: 0.17, door: -0.14, drive: false, lawn: true },
   luxury: { front: 0.36, door: -0.45, drive: true, lawn: true },
 };
 const ROWS = new Set(["house", "apartments", "highrise"]);
@@ -178,10 +178,10 @@ export function LotDressing({ typeId, seed, lw, ld }: { typeId: string; seed: nu
         <Slab x={layout.door} z={(layout.front + hz) / 2} w={0.1} d={hz - layout.front} c={PAVING} y={layout.lawn ? 0.025 : 0.005} />
         {layout.drive && <Slab x={dx} z={driveStart + driveLen / 2} w={0.16} d={driveLen} c={DRIVEWAY} y={layout.lawn ? 0.024 : 0.004} />}
         {layout.drive && driveLen >= 0.28 && r() < 0.6 && <Car p={[dx, 0.008, hz - 0.15]} c={pickOf(CARS)} along="z" />}
-        {/* A few bushes: the back corners and beside the walk. */}
+        {/* A few bushes: the back corners and the front corner away from the door (never in front of it). */}
         <Bush p={[-hx + 0.09, 0, -hz + 0.09]} r={0.07} c={pickOf(BUSH)} />
         <Bush p={[hx - 0.09, 0, -hz + 0.09]} r={0.065} c={pickOf(BUSH)} />
-        <Bush p={[layout.door - side * 0.12, 0, hz - 0.1]} r={0.045} c={pickOf(BUSH)} />
+        {!layout.drive && <Bush p={[layout.door < 0 ? hx - 0.08 : -hx + 0.08, 0, hz - 0.08]} r={0.045} c={pickOf(BUSH)} />}
       </>
     );
   }

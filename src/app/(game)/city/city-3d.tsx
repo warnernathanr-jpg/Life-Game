@@ -358,10 +358,14 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         onClick={onClick}
       >
         <Ground size={size} showGrid={props.showGrid ?? true} />
+        {/* Roads and everything on them sit lower, so the road surface is flush with the ground (curbs stay a step up). */}
+        <group position-y={-ROAD_DROP}>
         <Roads tiles={roadTiles.dirt} roads={roads} variant="dirt" />
         <Roads tiles={roadTiles.two} roads={roads} variant="two" />
         <Roads tiles={roadTiles.four} roads={roads} variant="four" />
+        </group>
         <Water tiles={waterTiles} roads={roads} rounds={roundEnds} size={size} />
+        <group position-y={-ROAD_DROP}>
         <Bridges tiles={bridgeTiles} roads={roads} typeAt={byTile} />
         <StreetLights lots={lots} roads={roads} night={sun.night} />
         {props.controls && props.controls.size > 0 && <RoadControls controls={props.controls} />}
@@ -369,6 +373,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         {props.sim && <Taxis places={props.sim.places} roads={roads} paused={props.sim.paused} />}
         {props.sim && <Buses places={props.sim.places} roads={roads} paused={props.sim.paused} />}
         {props.sim && <Emergencies places={props.sim.places} roads={roads} paused={props.sim.paused} onNews={props.sim.onNews} />}
+        </group>
         {props.overlay && <LayerOverlay cells={props.overlay} byTile={byTile} />}
         <Wilds size={size} occupied={byTile} rounds={roundEnds} />
         <Clouds from={-worldOffset(size)} to={size + worldOffset(size)} moving={isMoving} />
@@ -674,6 +679,9 @@ function Ground({ size, showGrid = true }: { size: number; showGrid?: boolean })
   );
 }
 
+/** How far roads (and the traffic on them) sit below their modelled height: the asphalt's top ends just above the ground. */
+const ROAD_DROP = 0.024;
+
 const ROAD_PARTS = {
   asphalt: mat("#4b5563"),
   asphaltDark: mat("#4b5563"), // same asphalt as 2-lane roads, so the two join cleanly
@@ -747,12 +755,12 @@ function Roads({ tiles, roads, variant }: { tiles: Lot[]; roads: Set<string>; va
         continue;
       }
       // Curbs on sides without a neighboring road; corner posts always (junctions read cleanly).
-      if (!s.n) curbs.push(m(cx, 0.04, t.y + C / 2, 1, 0.05, C));
-      if (!s.s) curbs.push(m(cx, 0.04, t.y + 1 - C / 2, 1, 0.05, C));
-      if (!s.w) curbs.push(m(t.x + C / 2, 0.04, cz, C, 0.05, 1));
-      if (!s.e) curbs.push(m(t.x + 1 - C / 2, 0.04, cz, C, 0.05, 1));
+      if (!s.n) curbs.push(m(cx, 0.03, t.y + C / 2, 1, 0.03, C));
+      if (!s.s) curbs.push(m(cx, 0.03, t.y + 1 - C / 2, 1, 0.03, C));
+      if (!s.w) curbs.push(m(t.x + C / 2, 0.03, cz, C, 0.03, 1));
+      if (!s.e) curbs.push(m(t.x + 1 - C / 2, 0.03, cz, C, 0.03, 1));
       for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-        curbs.push(m(t.x + C / 2 + dx * (1 - C), 0.04, t.y + C / 2 + dz * (1 - C), C, 0.05, C));
+        curbs.push(m(t.x + C / 2 + dx * (1 - C), 0.03, t.y + C / 2 + dz * (1 - C), C, 0.03, C));
       }
       if (arms.length > 2) {
         // Crossings: no lane paint, but a zebra crosswalk across each road that meets here, just inside the tile edge.
