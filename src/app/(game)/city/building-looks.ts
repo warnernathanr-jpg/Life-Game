@@ -22,7 +22,7 @@ export const BuildingSurfaces = createContext<BuildingLook | null>(null);
 
 export const WIN_COLORS = new Set(["#bfdbfe", "#93c5fd", "#bae6fd"]);
 
-export type SurfaceKind = "wall" | "roof" | "glass" | "win" | "paint" | `wall-${WallKind}`;
+export type SurfaceKind = "wall" | "roof" | "glass" | "win" | "paint" | "leaf" | `wall-${WallKind}`;
 
 const BRICKS = ["#9c4a36", "#a65a3c", "#8a4b3a", "#b0704e", "#7d3f31", "#c08a62"];
 const STONE_IDS = new Set(["bank", "city_hall", "library", "museum", "police", "university", "high_school", "clock_tower"]);
@@ -107,9 +107,27 @@ const GRIME = `
   float grime = (1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.2, P.y))) * (0.96 + 0.06 * bn(vec2(hz * 18.0, P.y * 2.5)));
   diffuseColor.rgb *= mix(1.0, grime, side);`;
 
+// Leaves: clusters and hollows from 3D noise (blended by the normal, so no stretching on the sides), sunlit tops warmer
+// and lighter, undersides and hollows darker, a fine leaf grain up close. Fades to a plain tone when zoomed out.
+const LEAF = `
+  vec3 N = normalize(vBWN); vec3 P = vBWP;
+  vec3 w = abs(N); w /= (w.x + w.y + w.z);
+  float n1 = bn(P.xz * 24.0) * w.y + bn(P.xy * 24.0 + 7.0) * w.z + bn(P.zy * 24.0 + 3.0) * w.x;
+  float n2 = bn(P.xz * 75.0 + 3.1) * w.y + bn(P.xy * 75.0 + 1.7) * w.z + bn(P.zy * 75.0 + 5.3) * w.x;
+  float px = length(fwidth(P));
+  float f1 = 1.0 - smoothstep(0.25, 0.6, px * 24.0);
+  float f2 = 1.0 - smoothstep(0.25, 0.6, px * 75.0);
+  float cl = mix(0.55, smoothstep(0.3, 0.72, n1), f1);
+  float up = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+  vec3 base = diffuseColor.rgb;
+  vec3 lit = base * vec3(1.14, 1.16, 0.84);
+  diffuseColor.rgb = mix(base * 0.58, mix(base, lit, up), 0.3 + 0.7 * cl) * (0.93 + 0.14 * (n2 - 0.5) * 2.0 * f2) * mix(0.8, 1.06, up);
+  bH = cl * 0.01 * f1 + n2 * 0.003 * f2;`;
+
 function fragReal(kind: SurfaceKind): string | null {
   const common = `vec3 N = normalize(vBWN); vec3 P = vBWP; float side = 1.0 - step(0.5, abs(N.y));
     float hz = abs(N.x) > abs(N.z) ? P.z : P.x;`;
+  if (kind === "leaf") return LEAF;
   switch (kind) {
     case "wall-brick":
       return `${common}
@@ -178,6 +196,8 @@ function frag(kind: SurfaceKind): string {
   const common = `vec3 N = normalize(vBWN); vec3 P = vBWP; float side = 1.0 - step(0.5, abs(N.y));
     float hz = abs(N.x) > abs(N.z) ? P.z : P.x;`;
   switch (kind) {
+    case "leaf":
+      return LEAF;
     case "paint":
       return "";
     case "wall":
@@ -223,6 +243,7 @@ export function applySurface(m: THREE.MeshStandardMaterial, kind: SurfaceKind) {
     }
   }
   if (REAL_MAT && kind !== "win" && kind !== "glass") m.roughness = kind === "wall-metal" ? 0.55 : 0.92;
+  if (kind === "leaf") m.roughness = 0.8;
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = VERT_DECL + sh.vertexShader.replace("#include <worldpos_vertex>", `#include <worldpos_vertex>\n${VERT_BODY}`);
     let f = sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>\nfloat bH = 0.0;\n{${frag(kind)}}`);

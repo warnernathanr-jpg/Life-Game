@@ -11,6 +11,7 @@ import { ARCH_HEIGHT, ARCH_MODELS } from "./models-arch";
 import {
   BuildingSurfaces, PLAIN_COLORS, REAL_ARCH, REAL_MAT, WIN_COLORS, applySurface, brickFor, wallFor, type BuildingLook, type SurfaceKind,
 } from "./building-looks";
+import { BARK, BIRCH_BARK, BIRCH_GREEN, FIR, FOLIAGE_ON, FOLIAGE_SOFT, LEAF_BUSH, LEAF_CROWN, LEAF_TALL, TRUNK, firGreen, leafGreen, seedOf } from "./foliage";
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const PYRAMID = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4);
@@ -26,16 +27,16 @@ const HIT_ONLY = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, de
 
 const materials = new Map<string, THREE.MeshStandardMaterial>();
 /** A shared material. `surface` adds building surface detail (building-looks.ts); `roof` is short for surface "roof". */
-export function mat(color: string, opts: { metal?: boolean; flat?: boolean; roof?: boolean; surface?: SurfaceKind } = {}) {
+export function mat(color: string, opts: { metal?: boolean; smooth?: boolean; roof?: boolean; surface?: SurfaceKind } = {}) {
   const surface = opts.roof ? "roof" : opts.surface;
-  const k = `${color}${opts.metal ? "m" : ""}${surface ? `:${surface}` : ""}`;
+  const k = `${color}${opts.metal ? "m" : ""}${opts.smooth ? "s" : ""}${surface ? `:${surface}` : ""}`;
   let m = materials.get(k);
   if (!m) {
     m = new THREE.MeshStandardMaterial({
       color,
       roughness: opts.metal ? 0.25 : 0.85,
       metalness: opts.metal ? 0.35 : 0,
-      flatShading: true,
+      flatShading: !opts.smooth,
     });
     if (surface) applySurface(m, surface);
     materials.set(k, m);
@@ -123,14 +124,45 @@ export function Roof({ p, s, c }: { p: V3; s: V3; c: string }) {
 export function Cyl({ p, r, h, c }: { p: V3; r: number; h: number; c: string }) {
   return <mesh geometry={CYLINDER} material={mat(c)} position={[p[0], p[1] + h / 2, p[2]]} scale={[r * 2, h, r * 2]} castShadow />;
 }
+/** Leaves: soft, leaf-textured material when the new foliage is on. */
+export function leafMat(c: string) {
+  return FOLIAGE_SOFT ? mat(c, { smooth: true, surface: "leaf" }) : mat(c);
+}
 export function Tree({ p, s = 1, pine, crown = "#22c55e" }: { p: V3; s?: number; pine?: boolean; crown?: string }) {
+  if (!FOLIAGE_ON) {
+    return (
+      <group position={p} scale={s}>
+        <Cyl p={[0, 0, 0]} r={0.04} h={0.18} c="#78350f" />
+        {pine ? (
+          <mesh geometry={PINE} material={mat("#166534")} position={[0, 0.4, 0]} scale={[0.32, 0.5, 0.32]} castShadow />
+        ) : (
+          <mesh geometry={CROWN} material={mat(crown)} position={[0, 0.32, 0]} scale={0.34} castShadow />
+        )}
+      </group>
+    );
+  }
+  // Species and shape vary with the tree's spot: firs, round broadleaves, the odd tall one, birches for the light greens.
+  const seed = seedOf(p[0], p[1], p[2], s);
+  const turn = (seed % 628) / 100;
+  const v = 0.92 + ((seed >> 4) % 17) / 100; // a little size variation
+  if (pine) {
+    return (
+      <group position={p} scale={s} rotation={[0, turn, 0]}>
+        <mesh geometry={TRUNK} material={mat(BARK)} position={[0, 0.07, 0]} scale={[0.07, 0.14, 0.07]} castShadow />
+        <mesh geometry={FIR} material={leafMat(firGreen(seed))} position={[0, 0.43 * v, 0]} scale={[0.34 * v, 0.6 * v, 0.34 * v]} castShadow />
+      </group>
+    );
+  }
+  const green = leafGreen(crown, seed);
+  const birch = green === BIRCH_GREEN;
+  const tall = birch || seed % 9 === 0;
   return (
-    <group position={p} scale={s}>
-      <Cyl p={[0, 0, 0]} r={0.04} h={0.18} c="#78350f" />
-      {pine ? (
-        <mesh geometry={PINE} material={mat("#166534")} position={[0, 0.4, 0]} scale={[0.32, 0.5, 0.32]} castShadow />
+    <group position={p} scale={s} rotation={[0, turn, 0]}>
+      <mesh geometry={TRUNK} material={mat(birch ? BIRCH_BARK : BARK)} position={[0, tall ? 0.14 : 0.11, 0]} scale={[0.07, tall ? 0.28 : 0.22, 0.07]} castShadow />
+      {tall ? (
+        <mesh geometry={LEAF_TALL} material={leafMat(green)} position={[0, 0.42 * v, 0]} scale={[0.32 * v, 0.5 * v, 0.32 * v]} castShadow />
       ) : (
-        <mesh geometry={CROWN} material={mat(crown)} position={[0, 0.32, 0]} scale={0.34} castShadow />
+        <mesh geometry={LEAF_CROWN} material={leafMat(green)} position={[0, 0.34 * v, 0]} scale={[0.43 * v, 0.36 * v, 0.43 * v]} castShadow />
       )}
     </group>
   );
@@ -164,7 +196,11 @@ function TreeTile({ seed }: { seed: number }) {
     <B key={`r${k}`} p={[x, 0, z]} s={[0.07 + r() * 0.06, 0.04 + r() * 0.04, 0.06 + r() * 0.05]} c={r() < 0.5 ? "#a8a29e" : "#78716c"} />
   );
   const shrub = (x: number, z: number, k: number) => (
-    <mesh key={`b${k}`} geometry={CROWN} material={mat(r() < 0.5 ? "#4d7c0f" : "#65a30d")} position={[x, 0.06, z]} scale={[0.14, 0.1, 0.14]} castShadow />
+    FOLIAGE_ON ? (
+      <mesh key={`b${k}`} geometry={LEAF_BUSH} material={leafMat(r() < 0.5 ? "#4f7a2a" : "#628c35")} position={[x, 0.06, z]} scale={[0.17, 0.12, 0.17]} rotation={[0, r() * 6, 0]} castShadow />
+    ) : (
+      <mesh key={`b${k}`} geometry={CROWN} material={mat(r() < 0.5 ? "#4d7c0f" : "#65a30d")} position={[x, 0.06, z]} scale={[0.14, 0.1, 0.14]} castShadow />
+    )
   );
   switch (style) {
     case 0: // mixed grove of 4
@@ -514,7 +550,15 @@ function ModelParts({ typeId, seed, join }: { typeId: string; seed: number; join
             <group key={i} position={[x, 0.04, z]}>
               <B p={[0, 0, 0]} s={[0.7, 0.06, 0.7]} c="#78350f" />
               {[[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18], [0, 0]].map(([fx, fz], j) => (
-                <mesh key={j} geometry={CROWN} material={mat((chosen ? [awning, accent, facade, band, "#f8fafc"] : ["#f472b6", "#facc15", "#f87171", "#c084fc", "#fb923c"])[(j + i + seed) % 5])} position={[fx, 0.1, fz]} scale={0.14} />
+                FOLIAGE_ON ? (
+                  // A leafy plant with a cluster of blossoms on top.
+                  <group key={j} position={[fx, 0.06, fz]} rotation-y={j * 1.3 + i}>
+                    <mesh geometry={LEAF_BUSH} material={leafMat("#4f7a2a")} position={[0, 0.03, 0]} scale={[0.2, 0.1, 0.2]} castShadow />
+                    <mesh geometry={LEAF_BUSH} material={leafMat((chosen ? [awning, accent, facade, band, "#f8fafc"] : ["#f472b6", "#facc15", "#f87171", "#c084fc", "#fb923c"])[(j + i + seed) % 5])} position={[0, 0.08, 0]} scale={[0.13, 0.07, 0.13]} />
+                  </group>
+                ) : (
+                  <mesh key={j} geometry={CROWN} material={mat((chosen ? [awning, accent, facade, band, "#f8fafc"] : ["#f472b6", "#facc15", "#f87171", "#c084fc", "#fb923c"])[(j + i + seed) % 5])} position={[fx, 0.1, fz]} scale={0.14} />
+                )
               ))}
             </group>
           ))}

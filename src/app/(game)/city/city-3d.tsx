@@ -25,7 +25,8 @@ import { DayNight, GRID_MAT, StreetLights } from "./day-night";
 import { RoadControls } from "./road-controls";
 import { CityGraphics, grassTexture } from "./graphics";
 import type { RoadControlKind } from "@/lib/database.types";
-import { BOX, BuildingModel, CROWN, GoodsMarker, MODEL_HEIGHT, NoRoadMarker, OCTA, WorkerMarker, colorSeed, mat } from "./models";
+import { BOX, BuildingModel, GoodsMarker, MODEL_HEIGHT, NoRoadMarker, OCTA, WorkerMarker, colorSeed, leafMat, mat } from "./models";
+import { BARK, FIR, FIR_GREENS, FOLIAGE_ON, GRASS, LEAF_BUSH, LEAF_CROWN, LEAF_GREENS, TRUNK } from "./foliage";
 
 export type Preview = { tiles: Tile[]; ok: boolean; height?: number } | null;
 
@@ -1334,11 +1335,11 @@ function Water({ tiles, roads, rounds = [], size }: { tiles: Lot[]; roads: Set<s
 const WILD = {
   rock: mat("#a8a29e"),
   rockDark: mat("#78716c"),
-  tuft: mat("#65a30d"),
-  bush: mat("#3f6212"),
-  trunk: mat("#78350f"),
-  crown: mat("#2f7d32"),
-  pine: mat("#1f5f2a"),
+  tuft: FOLIAGE_ON ? mat("#6a9435") : mat("#65a30d"),
+  bush: FOLIAGE_ON ? leafMat("#4c7429") : mat("#3f6212"),
+  trunk: mat(FOLIAGE_ON ? BARK : "#78350f"),
+  crown: leafMat("#ffffff"), // each tree's green comes from its instance color
+  pine: leafMat("#ffffff"),
 };
 
 /**
@@ -1363,6 +1364,8 @@ function Wilds({ size, occupied, rounds }: { size: number; occupied: Map<string,
     const trunk: THREE.Matrix4[] = [];
     const crown: THREE.Matrix4[] = [];
     const pine: THREE.Matrix4[] = [];
+    const crownC: string[] = [];
+    const pineC: string[] = [];
     const roundAt = new Map(rounds.map((r) => [key(r.x, r.y), r]));
     const q = new THREE.Quaternion();
     const m = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rot = 0) =>
@@ -1382,9 +1385,15 @@ function Wilds({ size, occupied, rounds }: { size: number; occupied: Map<string,
               const tx = x + 0.2 + h(x, y, 40 + i) * 0.6;
               const tz = y + 0.2 + h(x, y, 50 + i) * 0.6;
               const sc = 0.8 + h(x, y, 60 + i) * 0.7;
+              const tint = h(x, y, 90 + i);
               trunk.push(m(tx, 0.09 * sc, tz, 0.08 * sc, 0.18 * sc, 0.08 * sc));
-              if (h(x, y, 70 + i) < 0.45) pine.push(m(tx, 0.42 * sc, tz, 0.34 * sc, 0.55 * sc, 0.34 * sc));
-              else crown.push(m(tx, 0.34 * sc, tz, 0.36 * sc, 0.34 * sc, 0.36 * sc, h(x, y, 80 + i) * 6));
+              if (h(x, y, 70 + i) < 0.45) {
+                pine.push(m(tx, 0.42 * sc, tz, 0.34 * sc, 0.58 * sc, 0.34 * sc, h(x, y, 80 + i) * 6));
+                pineC.push(FOLIAGE_ON ? FIR_GREENS[Math.floor(tint * FIR_GREENS.length)] : "#1f5f2a");
+              } else {
+                crown.push(m(tx, 0.34 * sc, tz, 0.38 * sc, 0.34 * sc, 0.38 * sc, h(x, y, 80 + i) * 6));
+                crownC.push(FOLIAGE_ON ? LEAF_GREENS[Math.floor(tint * LEAF_GREENS.length)] : "#2f7d32");
+              }
             }
             continue;
           }
@@ -1425,7 +1434,7 @@ function Wilds({ size, occupied, rounds }: { size: number; occupied: Map<string,
           rock.push(m(jx, sc * 0.4, jz, sc * 1.3, sc, sc, tileHash(x, y, 4) * 6));
           if (tileHash(x, y, 5) < 0.5) rock.push(m(jx + 0.12, 0.025, jz + 0.08, 0.05, 0.04, 0.05, 1));
         } else if (r < 0.2) {
-          bush.push(m(jx, 0.08, jz, 0.16, 0.13, 0.16));
+          bush.push(m(jx, 0.08, jz, 0.18, 0.13, 0.18, tileHash(x, y, 7) * 6));
         }
         // Grass tufts on most empty tiles.
         const tufts = Math.floor(tileHash(x, y, 6) * 3);
@@ -1434,7 +1443,7 @@ function Wilds({ size, occupied, rounds }: { size: number; occupied: Map<string,
         }
       }
     }
-    return { rock, tuft, bush, trunk, crown, pine };
+    return { rock, tuft, bush, trunk, crown, pine, crownC, pineC };
   }, [size, occupied, rounds]);
   useLayoutEffect(() => {
     for (const [ref, list] of [
@@ -1448,6 +1457,12 @@ function Wilds({ size, occupied, rounds }: { size: number; occupied: Map<string,
       const mesh = ref.current;
       if (!mesh) continue;
       list.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
+      const colors = ref === crownRef ? parts.crownC : ref === pineRef ? parts.pineC : null;
+      if (colors) {
+        const c = new THREE.Color();
+        colors.forEach((hex, i) => mesh.setColorAt(i, c.set(hex)));
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
       mesh.count = list.length;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
@@ -1459,18 +1474,15 @@ function Wilds({ size, occupied, rounds }: { size: number; occupied: Map<string,
   return (
     <>
       <instancedMesh key={`r${cap(parts.rock.length)}`} ref={rockRef} args={[OCTA, WILD.rock, cap(parts.rock.length)]} castShadow raycast={none} />
-      <instancedMesh key={`t${cap(parts.tuft.length)}`} ref={tuftRef} args={[TUFT, WILD.tuft, cap(parts.tuft.length)]} raycast={none} />
-      <instancedMesh key={`b${cap(parts.bush.length)}`} ref={bushRef} args={[CROWN, WILD.bush, cap(parts.bush.length)]} castShadow raycast={none} />
+      <instancedMesh key={`t${cap(parts.tuft.length)}`} ref={tuftRef} args={[GRASS, WILD.tuft, cap(parts.tuft.length)]} raycast={none} />
+      <instancedMesh key={`b${cap(parts.bush.length)}`} ref={bushRef} args={[LEAF_BUSH, WILD.bush, cap(parts.bush.length)]} castShadow raycast={none} />
       <instancedMesh key={`k${cap(parts.trunk.length)}`} ref={trunkRef} args={[TRUNK, WILD.trunk, cap(parts.trunk.length)]} raycast={none} />
-      <instancedMesh key={`c${cap(parts.crown.length)}`} ref={crownRef} args={[CROWN, WILD.crown, cap(parts.crown.length)]} raycast={none} />
-      <instancedMesh key={`p${cap(parts.pine.length)}`} ref={pineRef} args={[PINE_WILD, WILD.pine, cap(parts.pine.length)]} raycast={none} />
+      <instancedMesh key={`c${cap(parts.crown.length)}`} ref={crownRef} args={[LEAF_CROWN, WILD.crown, cap(parts.crown.length)]} raycast={none} />
+      <instancedMesh key={`p${cap(parts.pine.length)}`} ref={pineRef} args={[FIR, WILD.pine, cap(parts.pine.length)]} raycast={none} />
     </>
   );
 }
 
-const TUFT = new THREE.ConeGeometry(0.5, 1, 4);
-const TRUNK = new THREE.CylinderGeometry(0.5, 0.5, 1, 6);
-const PINE_WILD = new THREE.ConeGeometry(0.5, 1, 6);
 
 // ---------------------------------------------------------------------------
 // Traffic: a few cars wander the road network, keeping to the right-hand lane.
