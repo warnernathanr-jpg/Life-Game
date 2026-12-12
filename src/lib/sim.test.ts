@@ -98,3 +98,20 @@ describe("city simulation", () => {
     expect(clockText(24 * 60 + 13 * 60)).toBe("1:00 PM");
   });
 });
+
+describe("jobs by road", () => {
+  it("only gives jobs and school places on the same joined stretch of road", () => {
+    const split: Lot[] = [
+      ...Array.from({ length: 4 }, (_, x) => road(x, 3)),
+      ...Array.from({ length: 4 }, (_, x) => road(x + 6, 3)),
+      { id: "home-w", type_id: "cottage", x: 0, y: 2, w: 1, h: 1 },
+      { id: "shop-e", type_id: "shop", x: 7, y: 2, w: 1, h: 1 },
+      { id: "school-e", type_id: "school", x: 8, y: 2, w: 1, h: 1 },
+      { id: "home-e", type_id: "cottage", x: 9, y: 2, w: 1, h: 1 },
+    ];
+    const ps = placesFrom(split, types);
+    const people = citizensFrom(ps);
+    expect(people.filter((c) => c.homeId === "home-w" && (c.workId || c.schoolId))).toHaveLength(0);
+    expect(people.some((c) => c.homeId === "home-e" && c.workId)).toBe(true);
+  });
+});

@@ -239,7 +239,7 @@ export function SelectedPanel({
   onSell: () => void;
   onClose: () => void;
   /** Residents, staff or students of this building (from the city simulation). */
-  people?: { title: string; empty: string; list: { id: string; name: string; age: number; line: string; findable?: boolean }[] };
+  people?: { title: string; count?: string; empty: string; list: { id: string; name: string; age: number; line: string; findable?: boolean }[] };
   onPerson?: (id: string) => void;
   /** Color scheme picker (buildings only): the chosen seed (null = automatic). */
   colors?: { current: number | null; onPick: (seed: number | null) => void };
@@ -370,7 +370,7 @@ export function SelectedPanel({
       {people && (
         <div className="mt-4">
           <h3 className="text-sm font-semibold">
-            {people.title} {people.list.length > 0 && <span className="font-normal text-muted">· {people.list.length}</span>}
+            {people.title} {(people.count || people.list.length > 0) && <span className="font-normal text-muted">· {people.count ?? people.list.length}</span>}
           </h3>
           {people.list.length === 0 ? (
             <p className="mt-1 text-xs text-muted">{people.empty}</p>
@@ -432,7 +432,7 @@ export function CityStatsPanel({ stats, onClose }: { stats: CityStats; onClose?:
   const tone = healthTone(stats);
   const Mood = stats.happiness >= 70 ? Smile : stats.happiness >= 45 ? Meh : Frown;
   const numbers = [
-    { label: "Population", value: formatCoins(stats.population), Icon: Users, note: stats.unemployed > 0 ? `${stats.unemployed} looking for work` : "everyone housed" },
+    { label: "Population", value: formatCoins(stats.population), Icon: Users, note: stats.unemployed > 0 ? `${stats.workers} workers · ${stats.unemployed} looking for work` : stats.workers > 0 ? `${stats.workers} workers, all employed` : "no one yet" },
     { label: "Jobs", value: formatCoins(stats.jobs), Icon: Briefcase, note: stats.jobs === 0 ? "no businesses yet" : `${Math.round(stats.staffing * 100)}% staffed` },
     { label: "Happiness", value: `${stats.happiness}%`, Icon: Mood, note: stats.happiness >= 70 ? "residents are content" : stats.happiness >= 45 ? "could be better" : "residents are unhappy" },
     { label: "City score", value: formatCoins(stats.score), Icon: Star, note: "population × happiness" },
