@@ -13,6 +13,7 @@ import { ToneMappingMode } from "postprocessing";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { setSkyReflection } from "./building-looks";
+import type { Sun } from "./day-night";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GFX_MIN_FPS, gfxHigh, gfxSetting, rememberSlowDevice } from "@/lib/graphics";
 
@@ -55,20 +56,45 @@ export function grassTexture(): THREE.Texture | null {
   return grass;
 }
 
-function skyTexture() {
-  const c = document.createElement("canvas");
-  c.width = 2;
-  c.height = 256;
+// Sky colors (top, middle, horizon) by day, at sunrise / sunset and at night; mixed for the time of day.
+const SKY: Record<"day" | "gold" | "night", string[]> = {
+  day: ["#5aa2e6", "#a9d4f5", "#e8f3fb"],
+  gold: ["#6a6fb0", "#ec9a72", "#ffc27a"],
+  night: ["#050a1f", "#0c1736", "#1d2b52"],
+};
+const TMP = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
+
+function skyColors(day: number, gold: number) {
+  return [0, 1, 2].map((i) =>
+    TMP[i]
+      .set(SKY.night[i])
+      .lerp(new THREE.Color(SKY.day[i]), day)
+      .lerp(new THREE.Color(SKY.gold[i]), gold * (i === 0 ? 0.75 : 0.9))
+      .clone(),
+  );
+}
+
+/** The sky behind the city: a gradient, with a few stars at night. Redrawn when the time of day changes. */
+function paintSky(c: HTMLCanvasElement, day: number, gold: number) {
   const g = c.getContext("2d")!;
-  const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, "#5aa2e6");
-  grad.addColorStop(0.55, "#a9d4f5");
-  grad.addColorStop(1, "#e8f3fb");
+  const [top, mid, low] = skyColors(day, gold);
+  const grad = g.createLinearGradient(0, 0, 0, c.height);
+  grad.addColorStop(0, `#${top.getHexString()}`);
+  grad.addColorStop(0.55, `#${mid.getHexString()}`);
+  grad.addColorStop(1, `#${low.getHexString()}`);
   g.fillStyle = grad;
-  g.fillRect(0, 0, 2, 256);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  g.fillRect(0, 0, c.width, c.height);
+  const stars = Math.max(0, 1 - day * 3);
+  if (stars > 0) {
+    let s = 5;
+    const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 70; i++) {
+      const y = r() * c.height * 0.6;
+      g.fillStyle = `rgba(255,255,255,${(0.25 + 0.6 * r()) * stars * (1 - y / (c.height * 0.6))})`;
+      g.fillRect(r() * c.width, y, 1, 1);
+    }
+  }
+  return low;
 }
 
 function reflectionTexture() {
@@ -90,8 +116,9 @@ function reflectionTexture() {
   return t;
 }
 
-function Atmosphere({ size, post }: { size: number; post: boolean }) {
+function Atmosphere({ size, post, sun }: { size: number; post: boolean; sun: Sun }) {
   const get = useThree((s) => s.get);
+  const sky = useRef<{ canvas: HTMLCanvasElement; tex: THREE.CanvasTexture } | null>(null);
   useLayoutEffect(() => {
     const { gl, scene, invalidate } = get(); // read here: the linter won't let hook values be changed
     // With post-processing the tone mapping happens once at the end (ToneMapping effect), never twice.
@@ -103,8 +130,13 @@ function Atmosphere({ size, post }: { size: number; post: boolean }) {
     room.dispose();
     scene.environment = env;
     scene.environmentIntensity = 0.12;
-    const sky = skyTexture();
-    scene.background = sky;
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 256;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    sky.current = { canvas, tex };
+    scene.background = tex;
     // Reflections in building glass: a sky above, a bright horizon and green-grey ground below.
     const refl = reflectionTexture();
     const reflEnv = pmrem.fromEquirectangular(refl).texture;
@@ -112,17 +144,32 @@ function Atmosphere({ size, post }: { size: number; post: boolean }) {
     setSkyReflection(reflEnv);
     scene.fog = new THREE.Fog("#cfe6f7", size * 1.6 + 25, size * 3.6 + 60);
     invalidate();
+    const s = sky.current;
     return () => {
       scene.environment = null;
       scene.background = null;
       scene.fog = null;
       env.dispose();
-      sky.dispose();
+      s.tex.dispose();
+      sky.current = null;
       setSkyReflection(null);
       reflEnv.dispose();
       pmrem.dispose();
     };
   }, [get, size, post]);
+  // Sky, haze color, image light and exposure follow the time of day.
+  const { day, gold, night } = sun;
+  useLayoutEffect(() => {
+    const s = sky.current;
+    const { gl, scene, invalidate } = get();
+    if (!s) return;
+    const low = paintSky(s.canvas, day, gold);
+    s.tex.needsUpdate = true;
+    (scene.fog as THREE.Fog | null)?.color.copy(low);
+    scene.environmentIntensity = 0.12 * (1 - 0.6 * night) * (1 - 0.4 * gold);
+    gl.toneMappingExposure = 0.95 + 0.15 * night;
+    invalidate();
+  }, [get, day, gold, night, post, size]);
   // Haze only on the far forest and horizon: it starts just past the city, wherever the camera is.
   useFrame(({ scene, camera }) => {
     const fog = scene.fog as THREE.Fog | null;
@@ -135,11 +182,13 @@ function Atmosphere({ size, post }: { size: number; post: boolean }) {
 }
 const CENTRE = new THREE.Vector3();
 
-function Post() {
+function Post({ night }: { night: number }) {
+  // At night lit windows and lamps bloom softly; by day only the brightest highlights do.
+  const n = Math.round(night * 10) / 10;
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
       <N8AO aoRadius={1.6} distanceFalloff={0.8} intensity={4} quality="medium" halfRes />
-      <Bloom intensity={0.25} luminanceThreshold={0.92} luminanceSmoothing={0.2} mipmapBlur />
+      <Bloom intensity={0.25 + 0.6 * n} luminanceThreshold={0.92 - 0.3 * n} luminanceSmoothing={0.2} mipmapBlur />
       <TiltShift2 blur={0.12} taper={0.6} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       <HueSaturation saturation={-0.12} />
@@ -253,7 +302,7 @@ function Batcher({ version }: { version: unknown }) {
   return null;
 }
 
-export function CityGraphics({ size, version }: { size: number; version: unknown }) {
+export function CityGraphics({ size, version, sun }: { size: number; version: unknown; sun: Sun }) {
   const [high, setHigh] = useState(false);
   const [auto, setAuto] = useState(false);
   useEffect(() => {
@@ -263,9 +312,9 @@ export function CityGraphics({ size, version }: { size: number; version: unknown
   }, []);
   return (
     <>
-      <Atmosphere size={size} post={high} />
+      <Atmosphere size={size} post={high} sun={sun} />
       <Batcher version={version} />
-      {high && <Post />}
+      {high && <Post night={sun.night} />}
       {high && auto && (
         <SpeedCheck
           onSlow={() => {

@@ -61,7 +61,7 @@ export function setSkyReflection(tex: THREE.Texture | null) {
   }
 }
 
-const VERT_DECL = "varying vec3 vBWP;\nvarying vec3 vBWN;\nvarying float vBH;\n";
+const VERT_DECL = "varying vec3 vBWP;\nvarying vec3 vBWN;\nvarying float vBH;\nvarying vec3 vBC;\n";
 const VERT_BODY = `
   vec4 bwp = vec4(transformed, 1.0);
   vec3 bwn = objectNormal;
@@ -75,6 +75,11 @@ const VERT_BODY = `
   bwp = modelMatrix * bwp;
   vBWP = bwp.xyz;
   vBWN = normalize(mat3(modelMatrix) * bwn);
+  vec4 bc = vec4(0.0, 0.0, 0.0, 1.0);
+  #ifdef USE_INSTANCING
+    bc = instanceMatrix * bc;
+  #endif
+  vBC = (modelMatrix * bc).xyz; // the box's centre: one window = one box, lit or not as a whole
 `;
 
 const NOISE = `
@@ -231,6 +236,32 @@ function frag(kind: SurfaceKind): string {
   }
 }
 
+/** How dark it is (0 day … 1 night), shared by every window and glass material; set by day-night.tsx. */
+const NIGHT = { value: 0 };
+export function setNightLook(night: number) {
+  NIGHT.value = night;
+  for (const m of glassMaterials) m.envMapIntensity = 1.1 * (1 - 0.85 * night);
+}
+
+// After dark, about 6 in 10 windows are lit with a warm light (seeded by each window's position, so the same ones stay
+// lit) and glass towers light up floor by floor in patches. Emissive only: no extra lights, no extra draw calls.
+const GLOW: Partial<Record<SurfaceKind, string>> = {
+  win: `if (uNight > 0.001) {
+    float lit = step(0.4, bh(vBC.xz * 3.71 + vec2(vBC.y * 5.3, vBC.y * 1.9)));
+    vec3 lamp = mix(vec3(1.0, 0.62, 0.28), vec3(1.0, 0.82, 0.55), bh(vBC.zx * 2.13 + vBC.y));
+    totalEmissiveRadiance += uNight * lit * lamp * 1.7;
+  }`,
+  glass: `if (uNight > 0.001) {
+    vec3 N = normalize(vBWN); vec3 P = vBWP; float side = 1.0 - step(0.5, abs(N.y));
+    float hz = abs(N.x) > abs(N.z) ? P.z : P.x;
+    vec2 cell = vec2(floor(hz / 0.3), floor(P.y / 0.12));
+    float lit = step(0.5, bh(cell + floor(vBC.xz) * 7.1));
+    float frame = max(lines(P.y, 0.12, 0.28), lines(hz, 0.1, 0.16));
+    vec3 lamp = mix(vec3(1.0, 0.7, 0.36), vec3(0.95, 0.9, 0.8), bh(cell.yx + 3.0));
+    totalEmissiveRadiance += uNight * side * lit * (1.0 - frame) * lamp * 1.1;
+  }`,
+};
+
 /** Give a building material its surface detail. */
 export function applySurface(m: THREE.MeshStandardMaterial, kind: SurfaceKind) {
   if (kind === "win" || kind === "glass") {
@@ -247,6 +278,11 @@ export function applySurface(m: THREE.MeshStandardMaterial, kind: SurfaceKind) {
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = VERT_DECL + sh.vertexShader.replace("#include <worldpos_vertex>", `#include <worldpos_vertex>\n${VERT_BODY}`);
     let f = sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>\nfloat bH = 0.0;\n{${frag(kind)}}`);
+    const glow = GLOW[kind];
+    if (glow) {
+      sh.uniforms.uNight = NIGHT;
+      f = "uniform float uNight;\n" + f.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${glow}`);
+    }
     if (REAL_MAT) f = f.replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = bldBump(-vViewPosition, normal, bH);");
     sh.fragmentShader = VERT_DECL + NOISE + (REAL_MAT ? BUMP : "") + f;
   };
