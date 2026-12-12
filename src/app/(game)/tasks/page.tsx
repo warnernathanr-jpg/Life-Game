@@ -112,7 +112,7 @@ async function TasksPageContent({ searchParams }: { searchParams: PageProps<"/ta
 
         <section className="card" aria-labelledby="unlocks">
           <h2 id="unlocks" className="font-semibold">Area points</h2>
-          <p className="mb-3 text-xs text-muted">Every check-off earns points in its life area. Points unlock buildings and are never spent.</p>
+          <p className="mb-3 text-xs text-muted">Every check-off, focus session and goal step or goal with a life area earns points in that area. Points unlock buildings and are never spent.</p>
           <AreaPoints unlocks={unlocks} />
         </section>
       </aside>
