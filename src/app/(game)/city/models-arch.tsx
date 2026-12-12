@@ -945,16 +945,17 @@ export const ARCH_MODELS: Record<string, Arch> = {
         ))}
         <AcUnit p={[1.0, 0.755, -1.1]} />
         <AcUnit p={[-1.0, 0.755, -1.1]} />
-        {Array.from({ length: 6 }, (_, i) => -1.05 + i * 0.42).map((x) => (
+        {/* Six bays shifted left so the people door at the right end has its own stretch of wall. */}
+        {Array.from({ length: 6 }, (_, i) => -1.08 + i * 0.4).map((x) => (
           <RollDoor key={x} x={x} z={0.401} w={0.28} h={0.34} />
         ))}
         <B raw p={[0, 0.44, 0.48]} s={[2.6, 0.025, 0.16]} c={c.sidingDark} />
-        <B p={[1.2, 0.02, 0.401]} s={[0.09, 0.19, 0.02]} c="#3f3f46" />
-        {[-0.8, 0, 0.8].map((x) => (
+        <B p={[1.19, 0.02, 0.401]} s={[0.09, 0.19, 0.02]} c="#3f3f46" />
+        {[-0.88, -0.08, 0.72].map((x) => (
           <B key={x} raw p={[x, 0.02, 1.0]} s={[0.02, 0.004, 0.7]} c="#facc15" />
         ))}
-        <Truck p={[-0.42, 0.02, 0.85]} c={c.accent} long />
-        <Truck p={[0.42, 0.02, 0.85]} c="#f8fafc" long />
+        <Truck p={[-0.68, 0.02, 0.85]} c={c.accent} long />
+        <Truck p={[0.52, 0.02, 0.85]} c="#f8fafc" long />
       </>
     );
   },

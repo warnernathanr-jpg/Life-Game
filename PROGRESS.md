@@ -1200,6 +1200,14 @@ _Last updated: 2026-12-12_
   spinning teacups, two striped game tents beside the snack stand, and a bigger Ferris wheel on A-frame legs with ten cabins
   (`park-rides.tsx`). Before/after pictures: project files `graphics/fixes/`.
 
+### 85. Amusement Park fountain, Distribution Center door (2026-12-12)
+- The fountain plaza's brick circle sat at exactly the paving's height, so the two flickered when zooming, and the entrance
+  promenade ran across the plaza. The fountain now stands on top of the paving and the promenade, and the promenade stops at
+  the plaza's edge.
+- **Distribution Center**: the people door overlapped the last roll-up door's frame. The six bays move left (0.4 apart), the door
+  stands on its own stretch of wall at the right end, and the trucks and bay lines line up with the bays.
+  Before/after picture: project files `graphics/fixes/fountain-and-distribution.jpg`.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
