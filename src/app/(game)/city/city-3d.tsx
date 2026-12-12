@@ -22,6 +22,7 @@ import { ParkRides } from "./park-rides";
 import { palFor } from "./models-catalog";
 import { DayNight, GRID_MAT, StreetLights } from "./day-night";
 import { RoadControls } from "./road-controls";
+import { CityGraphics, grassTexture } from "./graphics";
 import type { RoadControlKind } from "@/lib/database.types";
 import { BOX, BuildingModel, CROWN, GoodsMarker, MODEL_HEIGHT, NoRoadMarker, OCTA, WorkerMarker, colorSeed, mat } from "./models";
 
@@ -370,6 +371,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         {props.overlay && <LayerOverlay cells={props.overlay} byTile={byTile} />}
         <Wilds size={size} occupied={byTile} rounds={roundEnds} />
         <Clouds from={-worldOffset(size)} to={size + worldOffset(size)} moving={isMoving} />
+        <group name="buildings">
         {buildings.map((b) => (
           <group key={b.id} position={[b.x + b.w / 2, 0, b.y + b.h / 2]} userData={{ lotId: b.id }}>
             {/* Turn the model so its front (doors, awnings) faces the road. */}
@@ -380,6 +382,8 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
                 <group rotation-y={FACING_ROTATION[facing]}>
                   <BuildingModel typeId={b.type_id} seed={b.color_seed ?? colorSeed(b.id)} join={joins.get(b.id)} />
                   <LotDressing typeId={b.type_id} seed={colorSeed(b.id)} lw={sideways ? b.h : b.w} ld={sideways ? b.w : b.h} />
+                  {/* Moving parts stay out of the batched building meshes (graphics.tsx). */}
+                  <group userData={{ noBatch: true }}>
                   {b.type_id === "zoo" && <ZooAnimals seed={colorSeed(b.id)} />}
                   {b.type_id === "fountain" && <FountainWater moving={isMoving} />}
                   {b.type_id === "amusement_park" &&
@@ -388,15 +392,20 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
                       return <ParkRides moving={isMoving} seed={colorSeed(b.id)} colors={[pal.accent, pal.awning, pal.roof, "#facc15"]} />;
                     })()}
                   {b.type_id === "airport" && <Airplanes seed={colorSeed(b.id)} accent={palFor(b.color_seed ?? colorSeed(b.id)).accent} />}
+                  </group>
                 </group>
               );
             })()}
+            <group userData={{ noBatch: true }}>
             {needsRoad.has(b.id) && <NoRoadMarker y={MODEL_HEIGHT[b.type_id] ?? 1} />}
             {understaffed.has(b.id) && <WorkerMarker y={MODEL_HEIGHT[b.type_id] ?? 1} />}
             {props.noGoods?.has(b.id) && <GoodsMarker y={MODEL_HEIGHT[b.type_id] ?? 1} x={understaffed.has(b.id) ? 0.3 : 0} />}
+            </group>
           </group>
         ))}
+        </group>
       </group>
+      <CityGraphics size={size} version={lots} />
 
       {props.selectedId && <Selection lot={lots.find((l) => l.id === props.selectedId)} />}
       {props.dimmedId && <Selection lot={lots.find((l) => l.id === props.dimmedId)} color="#f59e0b" />}
@@ -627,18 +636,27 @@ function Ground({ size, showGrid = true }: { size: number; showGrid?: boolean })
     return g;
   }, [size]);
   const edge = 0.08;
+  const grass = useMemo(() => {
+    const t = grassTexture();
+    if (!t) return { far: null, land: null };
+    const far = t.clone();
+    far.repeat.set((size + off * 2) / 4, (size + off * 2) / 4);
+    far.needsUpdate = true;
+    t.repeat.set(size / 4, size / 4);
+    return { far, land: t };
+  }, [size, off]);
   return (
     <>
       {/* Land beyond yours, out to the edge of the 50×50 world, which ends in a soil edge (nothing beyond it). */}
       <mesh rotation-x={-Math.PI / 2} position={[size / 2, -0.02, size / 2]} receiveShadow>
         <planeGeometry args={[size + off * 2, size + off * 2]} />
-        <meshStandardMaterial color="#7a9e63" />
+        <meshStandardMaterial color="#86a865" map={grass.far} />
       </mesh>
       <mesh geometry={BOX} material={mat("#6b4f35")} position={[size / 2, -0.04 - 0.6, size / 2]} scale={[size + off * 2, 1.2, size + off * 2]} />
       {/* Your land */}
       <mesh rotation-x={-Math.PI / 2} position={[size / 2, 0, size / 2]} receiveShadow userData={{ ground: true }}>
         <planeGeometry args={[size, size]} />
-        <meshStandardMaterial color="#9ccc65" />
+        <meshStandardMaterial color="#a3cf6e" map={grass.land} />
       </mesh>
       {/* Grid lines never take taps (a line's hit area is a whole tile wide, so it would block cars and buildings). */}
       {showGrid && <lineSegments geometry={lines} material={GRID_MAT} raycast={() => null} />}
@@ -1025,14 +1043,16 @@ const WATER_MATERIAL = new THREE.ShaderMaterial({
     varying float vShallow;
     varying vec2 vXZ;
     void main() {
-      vec3 deep = vec3(0.010, 0.095, 0.30); // linear, about #1a5596
-      vec3 shallow = vec3(0.04, 0.28, 0.45); // linear, about #3a8fb3
+      // Linear colors, tone mapped like everything else (so the water looks the same with or without post effects).
+      vec3 deep = vec3(0.008, 0.085, 0.36);
+      vec3 shallow = vec3(0.03, 0.30, 0.52);
       vec3 col = mix(deep, shallow, smoothstep(0.0, 1.0, vShallow));
       // Shore foam: a thin light band that slowly moves in and out.
       float edge = vShallow + 0.06 * sin(uTime * 1.4 + vXZ.x * 3.0 + vXZ.y * 2.3);
       float foam = smoothstep(0.95, 1.0, edge);
       col = mix(col, vec3(0.55, 0.72, 0.78), foam * 0.35);
       gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
 });
