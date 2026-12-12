@@ -1046,7 +1046,7 @@ _Last updated: 2026-12-12_
   project files `graphics/rig/`, `?extra=1` lays out all models); not checked on a real phone.
 
 ### 75. Event tracking and a faster first run (2026-12-12)
-- **Events** (`public.events`, migration `20261212000000_events.sql`): the app logs small named events through
+- **Events** (`public.events`, migration `20261212000000_events.sql`, applied live): the app logs small named events through
   `track_event()` (security definer, never raises; no one can read or write the table directly). Browser events go to
   `POST /api/t` (`src/lib/analytics.ts`, `navigator.sendBeacon`), server events from actions via `track()` in `src/lib/track.ts`
   (runs in `after()`, so it never slows a response). A visitor id (`lifecity.aid`) and a session id (new after 30 minutes idle)
