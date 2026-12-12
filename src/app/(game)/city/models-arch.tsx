@@ -5,7 +5,7 @@
 // cornices, parapets, striped awnings and rooftop equipment. Built from shared shapes, so batching still applies.
 import type { ReactNode } from "react";
 import * as THREE from "three";
-import { B, Cyl, PALETTE, TENT, colorsFor, mat, pick, type V3 } from "./models";
+import { B, Cyl, PALETTE, TENT, colorsFor, isChosenScheme, mat, pick, type V3 } from "./models";
 
 const WIN = "#bfdbfe";
 const TRIM = "#f8fafc";
@@ -126,6 +126,68 @@ function WaterTank({ p }: { p: V3 }) {
       <Cyl p={[p[0], p[1] + 0.1, p[2]]} r={0.08} h={0.14} c="#a16207" />
       <mesh geometry={TENT} material={mat("#713f12")} position={[p[0], p[1] + 0.265, p[2]]} scale={[0.17, 0.05, 0.17]} castShadow />
     </>
+  );
+}
+
+/** A classical pediment / temple roof: ridge front to back, so the triangle faces the street. */
+function Pediment({ x = 0, z = 0, y, w, d, h, c }: { x?: number; z?: number; y: number; w: number; d: number; h: number; c: string }) {
+  return <B geo={PRISM} rot={[0, Math.PI / 2, 0]} p={[x, y, z]} s={[d, h, w]} c={c} />;
+}
+
+/** Steps in front of a wall whose face is at z: n treads, each `rise` higher, the lowest reaching furthest out. */
+function Steps({ x = 0, z, w, n = 3, rise = 0.02, run = 0.04, c = CONCRETE }: { x?: number; z: number; w: number; n?: number; rise?: number; run?: number; c?: string }) {
+  return (
+    <>
+      {Array.from({ length: n }, (_, i) => (
+        <B key={i} raw p={[x, 0, z + ((n - i) * run) / 2]} s={[w - i * 0.02, rise * (i + 1), (n - i) * run]} c={c} />
+      ))}
+    </>
+  );
+}
+
+/** Low wall around a flat roof, with a cap, around a w x d roof at height y. */
+function Parapet({ x = 0, z = 0, y, w, d, h = 0.05, c = TRIM }: { x?: number; z?: number; y: number; w: number; d: number; h?: number; c?: string }) {
+  const t = 0.025;
+  return (
+    <>
+      <B raw p={[x, y, z + d / 2 - t / 2]} s={[w, h, t]} c={c} />
+      <B raw p={[x, y, z - d / 2 + t / 2]} s={[w, h, t]} c={c} />
+      <B raw p={[x + w / 2 - t / 2, y, z]} s={[t, h, d]} c={c} />
+      <B raw p={[x - w / 2 + t / 2, y, z]} s={[t, h, d]} c={c} />
+      <B raw p={[x, y - 0.002, z]} s={[w - 0.02, 0.006, d - 0.02]} c="#6b7280" />
+    </>
+  );
+}
+
+/** "Lettering": a row of small light blocks on a sign at depth z. */
+function Letters({ x = 0, y, z, n, w = 0.04, h = 0.04, gap = 0.06, c = TRIM }: { x?: number; y: number; z: number; n: number; w?: number; h?: number; gap?: number; c?: string }) {
+  return (
+    <>
+      {Array.from({ length: n }, (_, i) => (
+        <B key={i} raw p={[x + (i - (n - 1) / 2) * gap, y, z]} s={[w, h, 0.008]} c={c} />
+      ))}
+    </>
+  );
+}
+
+/** A row of windows on the front (+z) or back (-z) wall at depth z. */
+function WinRow({ xs, y, z, w = 0.12, h = 0.14, c = WIN }: { xs: number[]; y: number; z: number; w?: number; h?: number; c?: string }) {
+  return <>{xs.map((x) => <B key={x} p={[x, y, z]} s={[w, h, 0.02]} c={c} />)}</>;
+}
+
+/** A row of windows on a side wall (facing ±x) at x. */
+function SideRow({ zs, y, x, w = 0.12, h = 0.14 }: { zs: number[]; y: number; x: number; w?: number; h?: number }) {
+  return <>{zs.map((z) => <B key={z} p={[x, y, z]} s={[0.02, h, w]} c={WIN} />)}</>;
+}
+
+/** A small parked car, nose toward +z (rotate with a group). */
+function Car({ p, c, police }: { p: V3; c: string; police?: boolean }) {
+  return (
+    <group position={p}>
+      <B raw p={[0, 0.015, 0]} s={[0.1, 0.045, 0.2]} c={c} />
+      <B raw p={[0, 0.06, -0.01]} s={[0.088, 0.035, 0.11]} c={police ? TRIM : "#cbd5e1"} />
+      {police && <B raw p={[0, 0.095, -0.01]} s={[0.07, 0.012, 0.02]} c="#ef4444" />}
+    </group>
   );
 }
 
@@ -395,7 +457,361 @@ export const ARCH_MODELS: Record<string, Arch> = {
       </>
     );
   },
+  duplex: (seed) => {
+    const c = colorsFor(seed);
+    const door = pick(PALETTE.doors, seed, 3);
+    return (
+      <>
+        <B raw p={[0, 0, -0.05]} s={[1.84, 0.035, 0.6]} c={FOUND} />
+        <B p={[0, 0.035, -0.05]} s={[1.8, 0.48, 0.56]} c={c.wall} />
+        <Gable y={0.515} z={-0.05} w={1.8} d={0.56} h={0.26} roof={c.roof} wall={c.wall} />
+        <B raw p={[0, 0.035, -0.05]} s={[0.035, 0.5, 0.58]} c={TRIM} />
+        {[-1, 1].map((sg) => (
+          <group key={sg}>
+            <Porch x={sg * 0.3} z={0.27} w={0.22} roof={c.roof} />
+            <B p={[sg * 0.3, 0.035, 0.231]} s={[0.1, 0.19, 0.02]} c={door} />
+            <ShutterWin x={sg * 0.68} y={0.13} z={0.231} w={0.12} shutter={door} />
+            <ShutterWin x={sg * 0.3} y={0.34} z={0.231} w={0.1} h={0.1} shutter={door} />
+            <ShutterWin x={sg * 0.68} y={0.34} z={0.231} w={0.1} h={0.1} shutter={door} />
+            <SideWin x={sg * 0.901} y={0.13} z={-0.05} />
+            <SideWin x={sg * 0.901} y={0.34} z={-0.05} />
+            <Chimney p={[sg * 0.72, 0.6, -0.18]} />
+          </group>
+        ))}
+        <WinRow xs={[-0.7, -0.3, 0.3, 0.7]} y={0.2} z={-0.331} />
+      </>
+    );
+  },
+  grocery: (seed) => {
+    const c = colorsFor(seed);
+    return (
+      <>
+        <B raw p={[0, 0, 0]} s={[1.94, 0.02, 0.96]} c="#4b5563" />
+        {[-0.75, -0.45, -0.15, 0.15, 0.45, 0.75].map((x) => (
+          <B key={x} raw p={[x, 0.02, 0.33]} s={[0.02, 0.004, 0.22]} c={TRIM} />
+        ))}
+        <B p={[0, 0.02, -0.2]} s={[1.7, 0.5, 0.52]} c={c.facade} />
+        <B raw p={[0, 0.52, -0.2]} s={[1.74, 0.04, 0.56]} c={TRIM} />
+        <Parapet y={0.56} z={-0.2} w={1.7} d={0.52} h={0.04} />
+        {/* Raised sign panel with lettering over a glazed shop front, a canopy and a cart corral. */}
+        <B raw p={[0, 0.5, 0.075]} s={[0.84, 0.18, 0.03]} c={c.band} />
+        <Letters y={0.56} z={0.093} n={7} w={0.06} h={0.06} gap={0.1} />
+        <B metal p={[0, 0.02, 0.061]} s={[1.3, 0.3, 0.02]} c="#3f5f80" />
+        {[-0.6, -0.4, -0.2, 0.2, 0.4, 0.6].map((x) => (
+          <B key={x} raw p={[x, 0.02, 0.074]} s={[0.02, 0.3, 0.01]} c={DARK} />
+        ))}
+        <B raw p={[0, 0.02, 0.075]} s={[0.24, 0.24, 0.01]} c="#1f2937" />
+        <B raw p={[0, 0.33, 0.14]} s={[1.5, 0.03, 0.16]} c={c.awning} />
+        <B raw p={[0, 0.315, 0.218]} s={[1.5, 0.04, 0.012]} c={TRIM} />
+        <B raw p={[0.82, 0.02, 0.2]} s={[0.2, 0.06, 0.06]} c="#9ca3af" />
+        <AcUnit p={[0.5, 0.52, -0.32]} />
+        <AcUnit p={[-0.5, 0.52, -0.32]} />
+        <B raw p={[0, 0.02, -0.465]} s={[1.7, 0.004, 0.02]} c={TRIM} />
+      </>
+    );
+  },
+  restaurant: (seed) => {
+    const c = colorsFor(seed);
+    const door = pick(PALETTE.doors, seed, 3);
+    return (
+      <>
+        <B raw p={[0, 0, -0.05]} s={[0.74, 0.03, 0.64]} c={FOUND} />
+        <B p={[0, 0.03, -0.05]} s={[0.7, 0.42, 0.6]} c={c.wall} />
+        <B raw p={[0, 0.45, -0.05]} s={[0.76, 0.04, 0.66]} c={TRIM} />
+        <Parapet y={0.49} z={-0.05} w={0.72} d={0.62} h={0.035} />
+        {[-0.22, 0.22].map((x) => (
+          <group key={x}>
+            <B p={[x, 0.06, 0.251]} s={[0.17, 0.2, 0.02]} c={WIN} />
+            <B raw p={[x, 0.27, 0.252]} s={[0.17, 0.035, 0.02]} c="#93c5fd" />
+          </group>
+        ))}
+        <B p={[0, 0.03, 0.251]} s={[0.11, 0.22, 0.02]} c={door} />
+        <Awning y={0.31} z={0.26} w={0.7} c={c.awning} n={7} />
+        <B raw p={[0, 0.355, 0.262]} s={[0.42, 0.065, 0.02]} c={c.band} />
+        <Letters y={0.37} z={0.274} n={5} gap={0.07} />
+        {[-0.22, 0.22].map((x) => (
+          <group key={x}>
+            <Cyl p={[x, 0, 0.4]} r={0.05} h={0.08} c={TRIM} />
+            <B raw p={[x, 0.08, 0.4]} s={[0.01, 0.14, 0.01]} c={DARK} />
+            <mesh geometry={TENT} material={mat(c.awning)} position={[x, 0.245, 0.4]} scale={[0.2, 0.05, 0.2]} castShadow />
+          </group>
+        ))}
+        <B raw p={[0.2, 0.49, -0.22]} s={[0.08, 0.14, 0.08]} c="#9ca3af" />
+        <B raw p={[0.2, 0.63, -0.22]} s={[0.11, 0.02, 0.11]} c="#6b7280" />
+      </>
+    );
+  },
+  clothing: (seed) => {
+    const c = colorsFor(seed);
+    const door = pick(PALETTE.doors, seed, 3);
+    return (
+      <>
+        <B raw p={[0, 0, -0.05]} s={[0.7, 0.025, 0.64]} c={FOUND} />
+        <B p={[0, 0.025, -0.05]} s={[0.66, 0.62, 0.6]} c={c.facade} />
+        <B raw p={[0, 0.025, 0.252]} s={[0.66, 0.035, 0.02]} c={DARK} />
+        <B metal p={[-0.07, 0.06, 0.251]} s={[0.42, 0.21, 0.02]} c="#3f5f80" />
+        <B raw p={[-0.07, 0.06, 0.262]} s={[0.02, 0.21, 0.008]} c={DARK} />
+        <B p={[0.23, 0.025, 0.251]} s={[0.1, 0.24, 0.02]} c={door} />
+        <Awning y={0.3} z={0.26} w={0.66} c={c.awning} n={6} />
+        <B raw p={[0, 0.34, 0.262]} s={[0.56, 0.065, 0.02]} c={c.band} />
+        <Letters y={0.355} z={0.274} n={6} gap={0.07} />
+        {[-0.17, 0.17].map((x) => (
+          <group key={x}>
+            <B p={[x, 0.44, 0.251]} s={[0.13, 0.14, 0.02]} c={WIN} />
+            <B raw p={[x, 0.425, 0.27]} s={[0.15, 0.03, 0.04]} c="#166534" />
+          </group>
+        ))}
+        <SideRow x={0.331} zs={[-0.2, 0.05]} y={0.44} w={0.11} h={0.13} />
+        <SideRow x={-0.331} zs={[-0.2, 0.05]} y={0.44} w={0.11} h={0.13} />
+        <B raw p={[0, 0.645, -0.05]} s={[0.7, 0.04, 0.64]} c={TRIM} />
+        <Parapet y={0.685} z={-0.05} w={0.66} d={0.6} h={0.03} />
+      </>
+    );
+  },
+  bank: (seed) => {
+    const c = colorsFor(seed);
+    const stone = isChosenScheme(seed) ? c.wall : "#f5f5f4";
+    return (
+      <>
+        <B raw p={[0, 0, -0.04]} s={[0.8, 0.06, 0.7]} c={CONCRETE} />
+        <Steps z={0.31} w={0.56} n={3} rise={0.02} run={0.03} />
+        <B wall p={[0, 0.06, -0.13]} s={[0.66, 0.42, 0.42]} c={stone} />
+        {[-0.26, -0.09, 0.09, 0.26].map((x) => (
+          <group key={x}>
+            <B raw p={[x, 0.06, 0.23]} s={[0.075, 0.025, 0.075]} c="#e7e5e4" />
+            <Cyl p={[x, 0.085, 0.23]} r={0.028} h={0.36} c="#fafaf9" />
+            <B raw p={[x, 0.445, 0.23]} s={[0.075, 0.025, 0.075]} c="#e7e5e4" />
+          </group>
+        ))}
+        <B raw p={[0, 0.47, 0.06]} s={[0.74, 0.07, 0.42]} c="#e7e5e4" />
+        <B raw p={[0, 0.485, 0.272]} s={[0.28, 0.04, 0.01]} c="#ca8a04" />
+        <Pediment y={0.54} z={-0.04} w={0.78} d={0.66} h={0.17} c="#e7e5e4" />
+        <B p={[0, 0.06, 0.081]} s={[0.12, 0.26, 0.02]} c="#713f12" />
+        <SideRow x={0.331} zs={[-0.26, -0.04]} y={0.16} w={0.09} h={0.2} />
+        <SideRow x={-0.331} zs={[-0.26, -0.04]} y={0.16} w={0.09} h={0.2} />
+      </>
+    );
+  },
+  hotel: (seed) => {
+    const c = colorsFor(seed);
+    const floors = Array.from({ length: 7 }, (_, i) => 0.5 + i * 0.24);
+    return (
+      <>
+        <B raw p={[0, 0, 0]} s={[1.94, 0.02, 1.94]} c={CONCRETE} />
+        <B p={[0, 0.02, -0.1]} s={[1.6, 0.34, 1.3]} c={c.facade} />
+        <B metal p={[0, 0.05, 0.551]} s={[1.3, 0.26, 0.02]} c="#3f5f80" />
+        <B raw p={[0, 0.3, 0.72]} s={[0.7, 0.03, 0.34]} c={DARK} />
+        <B raw p={[0, 0.285, 0.89]} s={[0.7, 0.045, 0.012]} c="#ca8a04" />
+        {[-0.32, 0.32].map((x) => (
+          <B key={x} raw p={[x, 0.02, 0.86]} s={[0.025, 0.28, 0.025]} c={TRIM} />
+        ))}
+        <B raw p={[0, 0.36, -0.1]} s={[1.64, 0.04, 1.34]} c={TRIM} />
+        <B p={[0, 0.4, -0.25]} s={[1.2, 1.9, 0.9]} c={c.wall} />
+        {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => (
+          <B key={`${a}${b}`} raw p={[a * 0.59, 0.4, -0.25 + b * 0.44]} s={[0.05, 1.9, 0.05]} c={TRIM} />
+        ))}
+        {floors.map((y) => (
+          <group key={y}>
+            <WinRow xs={[-0.44, -0.22, 0, 0.22, 0.44]} y={y} z={0.201} w={0.13} />
+            <WinRow xs={[-0.44, -0.22, 0, 0.22, 0.44]} y={y} z={-0.701} w={0.13} />
+            <SideRow x={0.601} zs={[-0.55, -0.25, 0.05]} y={y} />
+            <SideRow x={-0.601} zs={[-0.55, -0.25, 0.05]} y={y} />
+          </group>
+        ))}
+        <B raw p={[0, 2.3, -0.25]} s={[1.26, 0.06, 0.96]} c={TRIM} />
+        <Parapet y={2.36} z={-0.25} w={1.2} d={0.9} h={0.04} />
+        <B raw p={[0, 2.36, 0.17]} s={[0.72, 0.16, 0.03]} c={c.band} />
+        <Letters y={2.4} z={0.188} n={5} w={0.08} h={0.09} gap={0.12} c="#fde047" />
+        <AcUnit p={[0.35, 2.36, -0.45]} />
+        <WaterTank p={[-0.35, 2.36, -0.45]} />
+      </>
+    );
+  },
+  cinema: (seed) => {
+    const c = colorsFor(seed);
+    return (
+      <>
+        <B raw p={[0, 0, 0]} s={[1.94, 0.02, 1.94]} c="#4b5563" />
+        <B raw p={[0, 0.02, 0.5]} s={[1.6, 0.012, 0.3]} c={CONCRETE} />
+        <B p={[0, 0.02, -0.25]} s={[1.6, 0.9, 1.2]} c={c.wall} />
+        <B raw p={[0, 0.92, -0.25]} s={[1.64, 0.04, 1.24]} c={TRIM} />
+        <Parapet y={0.96} z={-0.25} w={1.6} d={1.2} h={0.04} />
+        <B metal p={[0, 0.02, 0.351]} s={[0.7, 0.28, 0.02]} c="#3f5f80" />
+        {[-0.175, 0, 0.175].map((x) => (
+          <B key={x} raw p={[x, 0.02, 0.363]} s={[0.02, 0.28, 0.008]} c={DARK} />
+        ))}
+        {/* Marquee with a letter board and a row of bulbs, a vertical blade sign, poster cases. */}
+        <B raw p={[0, 0.32, 0.5]} s={[1.1, 0.1, 0.3]} c={c.accent} />
+        <B raw p={[0, 0.42, 0.6]} s={[1.0, 0.14, 0.03]} c={TRIM} />
+        <Letters y={0.47} z={0.618} n={10} w={0.05} h={0.05} gap={0.09} c={DARK} />
+        <Letters y={0.36} z={0.652} n={14} w={0.025} h={0.025} gap={0.075} c="#fde047" />
+        <B raw p={[0.62, 0.42, 0.42]} s={[0.05, 0.46, 0.16]} c={c.band} />
+        {[0, 1, 2, 3, 4].map((i) => (
+          <B key={i} raw p={[0.646, 0.46 + i * 0.08, 0.42]} s={[0.008, 0.055, 0.1]} c="#fde047" />
+        ))}
+        {[-0.55, 0.5].map((x) => (
+          <B key={x} raw p={[x, 0.08, 0.352]} s={[0.15, 0.2, 0.012]} c={c.band} />
+        ))}
+        <AcUnit p={[0.4, 0.96, -0.5]} />
+        <AcUnit p={[-0.4, 0.96, -0.5]} />
+      </>
+    );
+  },
+  police: (seed) => {
+    const c = colorsFor(seed);
+    const chosen = isChosenScheme(seed);
+    const wall = chosen ? c.wall : "#e2e8f0";
+    const blue = chosen ? c.roof : "#1e3a8a";
+    return (
+      <>
+        <B raw p={[0, 0, 0]} s={[0.94, 0.02, 0.94]} c={CONCRETE} />
+        <B wall p={[0, 0.02, -0.12]} s={[0.74, 0.56, 0.5]} c={wall} />
+        <B raw p={[0, 0.29, 0.131]} s={[0.74, 0.03, 0.02]} c={blue} />
+        <B raw p={[0, 0.4, 0.132]} s={[0.42, 0.08, 0.02]} c={blue} />
+        <Letters y={0.415} z={0.144} n={6} gap={0.06} />
+        <Steps z={0.13} w={0.26} n={2} rise={0.02} run={0.03} />
+        <B p={[0, 0.06, 0.131]} s={[0.15, 0.2, 0.02]} c="#1e3a5f" />
+        <B raw p={[0, 0.26, 0.19]} s={[0.3, 0.02, 0.12]} c={blue} />
+        {[-0.17, 0.17].map((x) => (
+          <group key={x}>
+            <Cyl p={[x, 0.02, 0.22]} r={0.01} h={0.2} c={DARK} />
+            <B raw p={[x, 0.22, 0.22]} s={[0.04, 0.04, 0.04]} c="#3b82f6" />
+          </group>
+        ))}
+        <WinRow xs={[-0.27, 0.27]} y={0.1} z={0.131} w={0.13} h={0.13} />
+        <WinRow xs={[-0.27, 0.27]} y={0.37} z={0.131} w={0.1} h={0.12} />
+        <SideRow x={0.371} zs={[-0.25, 0]} y={0.1} />
+        <SideRow x={0.371} zs={[-0.25, 0]} y={0.37} />
+        <SideRow x={-0.371} zs={[-0.25, 0]} y={0.1} />
+        <SideRow x={-0.371} zs={[-0.25, 0]} y={0.37} />
+        <WinRow xs={[-0.2, 0.2]} y={0.37} z={-0.371} />
+        <B raw p={[0, 0.58, -0.12]} s={[0.78, 0.04, 0.54]} c={blue} />
+        <Parapet y={0.62} z={-0.12} w={0.74} d={0.5} h={0.03} c={blue} />
+        <Cyl p={[0.25, 0.62, -0.25]} r={0.012} h={0.35} c="#9ca3af" />
+        <Car p={[0.3, 0.02, 0.33]} c="#111827" police />
+        <Cyl p={[-0.38, 0.02, 0.36]} r={0.01} h={0.6} c="#e5e7eb" />
+        <B raw p={[-0.325, 0.52, 0.36]} s={[0.1, 0.065, 0.006]} c="#1d4ed8" />
+      </>
+    );
+  },
+  fire_station: (seed) => {
+    const c = colorsFor(seed);
+    const red = isChosenScheme(seed) ? c.wall : "#9a3b2e";
+    return (
+      <>
+        <B raw p={[0, 0, 0]} s={[0.96, 0.02, 0.96]} c={CONCRETE} />
+        <B wall p={[-0.08, 0.02, -0.04]} s={[0.64, 0.58, 0.6]} c={red} />
+        {[-0.24, 0.08].map((x) => (
+          <group key={x}>
+            <B raw p={[x, 0.02, 0.262]} s={[0.26, 0.31, 0.02]} c={TRIM} />
+            <B raw p={[x, 0.02, 0.27]} s={[0.22, 0.28, 0.012]} c="#e5e7eb" />
+            <B raw p={[x, 0.2, 0.278]} s={[0.2, 0.045, 0.006]} c="#93c5fd" />
+            {[0.07, 0.13].map((y) => (
+              <B key={y} raw p={[x, 0.02 + y, 0.278]} s={[0.22, 0.006, 0.004]} c="#9ca3af" />
+            ))}
+          </group>
+        ))}
+        <B raw p={[-0.08, 0.35, 0.262]} s={[0.64, 0.03, 0.02]} c={TRIM} />
+        <B raw p={[-0.08, 0.4, 0.262]} s={[0.4, 0.06, 0.02]} c={TRIM} />
+        <Letters x={-0.08} y={0.415} z={0.274} n={6} w={0.035} gap={0.06} c="#b91c1c" />
+        <WinRow xs={[-0.32, 0.16]} y={0.43} z={0.261} w={0.1} h={0.1} />
+        <SideRow x={-0.401} zs={[-0.2, 0.05]} y={0.1} />
+        <SideRow x={-0.401} zs={[-0.2, 0.05]} y={0.4} />
+        <B raw p={[-0.08, 0.6, -0.04]} s={[0.68, 0.035, 0.64]} c="#f5f5f4" />
+        <Parapet x={-0.08} y={0.635} z={-0.04} w={0.64} d={0.6} h={0.03} c="#f5f5f4" />
+        {/* Hose-drying tower with a louvred top and a little pitched cap. */}
+        <B wall p={[0.34, 0.02, -0.16]} s={[0.22, 0.95, 0.22]} c={red} />
+        <B p={[0.34, 0.5, -0.049]} s={[0.08, 0.14, 0.02]} c={WIN} />
+        {[0.76, 0.81, 0.86].map((y) => (
+          <B key={y} raw p={[0.34, y, -0.047]} s={[0.12, 0.025, 0.012]} c={DARK} />
+        ))}
+        <B raw p={[0.34, 0.97, -0.16]} s={[0.26, 0.04, 0.26]} c="#f5f5f4" />
+        <Pediment x={0.34} y={1.01} z={-0.16} w={0.26} d={0.26} h={0.09} c="#7f1d1d" />
+      </>
+    );
+  },
+  clinic: (seed) => {
+    const c = colorsFor(seed);
+    const chosen = isChosenScheme(seed);
+    const white = chosen ? c.wall : "#f8fafc";
+    const side = chosen ? c.facade : "#e2e8f0";
+    return (
+      <>
+        <B raw p={[0, 0, 0]} s={[0.94, 0.02, 0.94]} c={CONCRETE} />
+        <B p={[-0.1, 0.02, -0.06]} s={[0.56, 0.46, 0.6]} c={white} />
+        <B wall p={[0.24, 0.02, -0.06]} s={[0.3, 0.52, 0.62]} c={side} />
+        <B metal p={[-0.14, 0.02, 0.241]} s={[0.26, 0.26, 0.02]} c="#3f5f80" />
+        <B raw p={[-0.14, 0.02, 0.252]} s={[0.02, 0.26, 0.006]} c={DARK} />
+        <B raw p={[-0.14, 0.28, 0.32]} s={[0.36, 0.025, 0.18]} c={TRIM} />
+        {[-0.3, 0.02].map((x) => (
+          <B key={x} raw p={[x, 0.02, 0.4]} s={[0.018, 0.26, 0.018]} c={TRIM} />
+        ))}
+        <B raw p={[-0.14, 0.37, 0.242]} s={[0.12, 0.04, 0.012]} c="#dc2626" />
+        <B raw p={[-0.14, 0.33, 0.242]} s={[0.04, 0.12, 0.012]} c="#dc2626" />
+        <WinRow xs={[0.24]} y={0.1} z={0.251} w={0.2} h={0.13} />
+        <WinRow xs={[0.24]} y={0.32} z={0.251} w={0.2} h={0.13} />
+        <SideRow x={0.391} zs={[-0.22, 0.08]} y={0.1} />
+        <SideRow x={0.391} zs={[-0.22, 0.08]} y={0.32} />
+        <SideRow x={-0.381} zs={[-0.2, 0.06]} y={0.16} />
+        <B raw p={[-0.1, 0.48, -0.06]} s={[0.58, 0.03, 0.62]} c={TRIM} />
+        <Parapet x={0.24} y={0.54} z={-0.06} w={0.3} d={0.62} h={0.03} />
+        <AcUnit p={[-0.15, 0.51, -0.2]} />
+        <B raw p={[0.24, 0.02, 0.36]} s={[0.18, 0.03, 0.05]} c="#78350f" />
+      </>
+    );
+  },
+  hospital: (seed) => {
+    const c = colorsFor(seed);
+    const chosen = isChosenScheme(seed);
+    const white = chosen ? c.wall : "#f8fafc";
+    const wing = chosen ? c.facade : "#f1f5f9";
+    const xs = [-0.6, -0.36, -0.12, 0.12, 0.36, 0.6];
+    return (
+      <>
+        <B raw p={[0, 0, 0]} s={[1.94, 0.02, 1.94]} c={CONCRETE} />
+        <B raw p={[0, 0.02, 0.6]} s={[1.3, 0.006, 0.42]} c="#9ca3af" />
+        <B wall p={[0, 0.02, -0.3]} s={[1.5, 1.0, 1.0]} c={white} />
+        {[0.12, 0.42, 0.72].map((y) => (
+          <group key={y}>
+            <WinRow xs={y === 0.12 ? [-0.6, -0.36, 0.36, 0.6] : xs} y={y} z={0.201} w={0.15} h={0.16} c="#bae6fd" />
+            <WinRow xs={xs} y={y} z={-0.801} w={0.15} h={0.16} c="#bae6fd" />
+            <SideRow x={0.751} zs={[-0.6, -0.3, 0]} y={y} w={0.15} h={0.16} />
+            <SideRow x={-0.751} zs={[-0.6, -0.3, 0]} y={y} w={0.15} h={0.16} />
+            <B raw p={[0, y + 0.21, -0.3]} s={[1.52, 0.02, 1.02]} c="#cbd5e1" />
+          </group>
+        ))}
+        <B wall p={[-0.4, 1.02, -0.3]} s={[0.6, 0.6, 0.8]} c={wing} />
+        {[1.12, 1.38].map((y) => (
+          <group key={y}>
+            <WinRow xs={[-0.58, -0.4, -0.22]} y={y} z={0.101} w={0.12} c="#bae6fd" />
+            <SideRow x={-0.701} zs={[-0.5, -0.3, -0.1]} y={y} />
+          </group>
+        ))}
+        <B raw p={[-0.4, 1.4, 0.112]} s={[0.2, 0.06, 0.02]} c="#dc2626" />
+        <B raw p={[-0.4, 1.33, 0.112]} s={[0.06, 0.2, 0.02]} c="#dc2626" />
+        <B raw p={[-0.4, 1.62, -0.3]} s={[0.62, 0.03, 0.82]} c={TRIM} />
+        <B raw p={[0, 1.02, -0.3]} s={[1.54, 0.03, 1.04]} c={TRIM} />
+        {/* Helipad on the low roof. */}
+        <B raw p={[0.4, 1.05, -0.3]} s={[0.5, 0.012, 0.5]} c="#64748b" />
+        <B raw p={[0.33, 1.06, -0.3]} s={[0.03, 0.004, 0.2]} c={TRIM} />
+        <B raw p={[0.47, 1.06, -0.3]} s={[0.03, 0.004, 0.2]} c={TRIM} />
+        <B raw p={[0.4, 1.06, -0.3]} s={[0.14, 0.004, 0.03]} c={TRIM} />
+        {/* Emergency entrance with a canopy and an ambulance. */}
+        <B metal p={[0, 0.02, 0.201]} s={[0.4, 0.26, 0.02]} c="#3f5f80" />
+        <B raw p={[0, 0.3, 0.4]} s={[0.7, 0.03, 0.4]} c={TRIM} />
+        {[-0.32, 0.32].map((x) => (
+          <B key={x} raw p={[x, 0.02, 0.58]} s={[0.025, 0.28, 0.025]} c={TRIM} />
+        ))}
+        <B raw p={[0, 0.27, 0.605]} s={[0.5, 0.05, 0.012]} c="#dc2626" />
+        <Car p={[0.55, 0.02, 0.62]} c="#f8fafc" />
+        <B raw p={[0.55, 0.05, 0.62]} s={[0.104, 0.012, 0.2]} c="#dc2626" />
+      </>
+    );
+  },
 };
 
 /** Top heights of these models, for markers floating above them. */
-export const ARCH_HEIGHT: Record<string, number> = { house: 0.85, apartments: 2.0, office: 3.5, highrise: 3.8 };
+export const ARCH_HEIGHT: Record<string, number> = {
+  house: 0.85, apartments: 2.0, office: 3.5, highrise: 3.8, duplex: 0.85, grocery: 0.75, clothing: 0.75, hotel: 2.6,
+  police: 0.7, fire_station: 1.15, hospital: 1.7,
+};

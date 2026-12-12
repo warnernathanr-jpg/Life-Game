@@ -1097,6 +1097,18 @@ _Last updated: 2026-12-12_
   retirees and students no longer count as unemployed. Unemployment, worker shortage, the jobs part of city health and the
   share of graduates use workers. Population tile shows "N workers · M looking for work". 1 sim test; cityStats tests updated.
 
+### 78. Realistic buildings, part 2: shops, civic and services (2026-12-12)
+- Rebuilt models in `city/models-arch.tsx`: **Duplex** (shared gable roof, two porches, shutters, chimneys), **Grocery Store**
+  (raised sign with lettering, glazed front with mullions, canopy, parking lines, rooftop AC), **Restaurant** (tall windows with
+  transoms, striped awning, sign, patio umbrellas, kitchen vent), **Clothing Store** (two storeys, display window, awning, flower
+  boxes), **Bank** (steps, columns with bases and capitals, gold sign, temple pediment), **Hotel** (glass lobby, gold-edged canopy,
+  window grid on all sides, roof sign), **Movie Theater** (marquee with letter board and bulbs, blade sign, poster cases),
+  **Police** (stone, blue sign and lamps, flag, parked police car), **Fire Station** (brick, framed bay doors, hose tower with
+  louvres), **Medical Clinic** (glass entrance and canopy, red cross, two-part block) and **Hospital** (window bands, wing tower,
+  helipad, emergency canopy and ambulance). New helpers: `Pediment`, `Steps`, `Parapet`, `Letters`, `WinRow`, `SideRow`, `Car`.
+- `B` takes `wall` to use the building's wall material on fixed-color walls (fire station brick, police / bank stone). Fixed
+  colors still give way to a picked color scheme.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
