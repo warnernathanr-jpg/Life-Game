@@ -1119,6 +1119,18 @@ _Last updated: 2026-12-12_
   (deck edges, columns, cars on each level, stair tower with the P sign). New helpers: `RollDoor`, `Stack`, `Truck`.
 - **High-Rise** without the terraces (owner didn't like them): a slim slab edge under every floor instead.
 
+### 80. Realistic trees, bushes, grass and flower beds (2026-12-12)
+- Every tree in the game (tree tiles, parks, lots, the forest past the edge) is built from a few shared shapes in
+  `city/foliage.ts`: broadleaf crowns are clumps of bumpy lobes whose normals lean toward the crown's centre (lit as one soft
+  mass), with the odd tall crown; firs are four stacked tiers with ragged, drooping rims; trunks taper; birches (white bark)
+  for the light greens. Species, size and turn vary with each tree's spot; the bright crown colors map onto natural greens.
+- **Leaf shader** ("leaf" in `building-looks.ts`): leaf clusters and darker hollows from 3D noise, warmer sunlit tops, darker
+  undersides and a fine grain up close, fading out when zoomed out. The forest gets a green per tree (instance colors).
+- Bushes on house lots, wild bushes and shrubs are leafy clumps; grass tufts are blade clusters; garden-park flower beds are
+  leafy plants with blossoms (following a picked color scheme).
+- Cost (standard quality): 50x50 test city 729 → 757 draw calls, 2.17M → 2.40M triangles; a 10x10 city with lots of forest
+  313 → 325 calls, 175k → about 400k triangles. `/dev-render?tree=none|shape|real` compares. Not checked on a real phone.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).

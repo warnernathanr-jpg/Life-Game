@@ -9,7 +9,8 @@
 // pokes through the building.
 import type { ReactNode } from "react";
 import * as THREE from "three";
-import { B, Cyl, mat, type V3 } from "./models";
+import { B, Cyl, leafMat, mat, type V3 } from "./models";
+import { FOLIAGE_ON, LEAF_BUSH } from "./foliage";
 
 const SPHERE = new THREE.SphereGeometry(1, 8, 6);
 
@@ -30,6 +31,8 @@ const CONCRETE = "#a8a29e";
 const DRIVEWAY = "#8f8a84";
 const PAVING = "#d6d3cd";
 const BUSH = ["#15803d", "#166534", "#16a34a", "#3f6212"];
+/** The same bushes in natural greens (new foliage). */
+const NATURAL_BUSH = ["#4a7a2c", "#3b6529", "#5a8a33", "#4c6e26"];
 const CARS = ["#dc2626", "#2563eb", "#f8fafc", "#111827", "#9ca3af", "#16a34a", "#eab308"];
 
 function rng(seed: number) {
@@ -47,6 +50,10 @@ function Slab({ x, z, w, d, c, y = 0.004 }: { x: number; z: number; w: number; d
 const BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
 
 function Bush({ p, r, c }: { p: V3; r: number; c: string }) {
+  if (FOLIAGE_ON) {
+    const g = NATURAL_BUSH[BUSH.indexOf(c)] ?? c;
+    return <mesh geometry={LEAF_BUSH} material={leafMat(g)} position={[p[0], r * 0.75, p[2]]} scale={[r * 2.1, r * 1.7, r * 2.1]} rotation-y={p[0] * 7 + p[2] * 3} castShadow />;
+  }
   return <mesh geometry={SPHERE} material={mat(c)} position={[p[0], r * 0.8, p[2]]} scale={[r, r * 0.85, r]} castShadow />;
 }
 
