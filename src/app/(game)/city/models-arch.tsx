@@ -810,7 +810,8 @@ export const ARCH_MODELS: Record<string, Arch> = {
         <B wall p={[-0.4, 1.02, -0.3]} s={[0.6, 0.6, 0.8]} c={wing} />
         {[1.12, 1.38].map((y) => (
           <group key={y}>
-            <WinRow xs={[-0.58, -0.4, -0.22]} y={y} z={0.101} w={0.12} c="#bae6fd" />
+            {/* The top row leaves the middle free for the red cross. */}
+            <WinRow xs={y > 1.2 ? [-0.58, -0.22] : [-0.58, -0.4, -0.22]} y={y} z={0.101} w={0.12} c="#bae6fd" />
             <SideRow x={-0.701} zs={[-0.5, -0.3, -0.1]} y={y} />
           </group>
         ))}
