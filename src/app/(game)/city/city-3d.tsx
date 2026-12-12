@@ -22,6 +22,7 @@ import { ParkRides } from "./park-rides";
 import { palFor } from "./models-catalog";
 import { DayNight, GRID_MAT, StreetLights } from "./day-night";
 import { RoadControls } from "./road-controls";
+import { LookLayer, grassTexture, NEW_LIGHT } from "./look";
 import type { RoadControlKind } from "@/lib/database.types";
 import { BOX, BuildingModel, CROWN, GoodsMarker, MODEL_HEIGHT, NoRoadMarker, OCTA, WorkerMarker, colorSeed, mat } from "./models";
 
@@ -130,12 +131,28 @@ const City3D = forwardRef<City3DHandle, City3DProps>(function City3D(props, ref)
   const [coarse] = useState(isCoarse);
   return (
     <Canvas
-      shadows
+      shadows={NEW_LIGHT ? "soft" : true}
       frameloop="demand"
       dpr={coarse ? [1, 1.5] : [1, 2]}
       camera={{ fov: 40, near: 0.1, far: 500 }}
       gl={{ antialias: true }}
       aria-label="3D city map"
+      onCreated={({ gl, scene, camera }) => {
+        if (typeof window !== "undefined" && location.pathname.startsWith("/dev-render")) {
+          const w = window as unknown as Record<string, unknown>;
+          w.__scene = scene; w.__glr = gl; w.__camr = camera;
+          w.__info = () => {
+            gl.info.autoReset = true;
+            const t0 = performance.now();
+            for (let i = 0; i < 5; i++) gl.render(scene, camera);
+            const ms = (performance.now() - t0) / 5;
+            let meshes = 0;
+            scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes++; });
+            let lights = 0; let sh: unknown = null; scene.traverse((o) => { const d = o as THREE.DirectionalLight; if (d.isDirectionalLight && o.castShadow) { lights++; sh = { pos: d.position.toArray().map(Math.round), tgt: new THREE.Vector3().setFromMatrixPosition(d.target.matrixWorld).toArray(), map: d.shadow.map?.width, cam: [d.shadow.camera.left, d.shadow.camera.far], int: d.intensity }; } });
+            return { sh, shadowMap: gl.shadowMap.enabled, shadowLights: lights, cam: camera.position.toArray().map(Math.round), calls: gl.info.render.calls, triangles: gl.info.render.triangles, meshes, msPerFrameSwiftshader: Math.round(ms), lots: w.__lots };
+          };
+        }
+      }}
     >
       <MotionGate />
       <Scene {...props} handleRef={ref} />
@@ -370,6 +387,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         {props.overlay && <LayerOverlay cells={props.overlay} byTile={byTile} />}
         <Wilds size={size} occupied={byTile} rounds={roundEnds} />
         <Clouds from={-worldOffset(size)} to={size + worldOffset(size)} moving={isMoving} />
+        <group name="buildings">
         {buildings.map((b) => (
           <group key={b.id} position={[b.x + b.w / 2, 0, b.y + b.h / 2]} userData={{ lotId: b.id }}>
             {/* Turn the model so its front (doors, awnings) faces the road. */}
@@ -396,7 +414,9 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
             {props.noGoods?.has(b.id) && <GoodsMarker y={MODEL_HEIGHT[b.type_id] ?? 1} x={understaffed.has(b.id) ? 0.3 : 0} />}
           </group>
         ))}
+        </group>
       </group>
+      <LookLayer size={size} lots={lots} />
 
       {props.selectedId && <Selection lot={lots.find((l) => l.id === props.selectedId)} />}
       {props.dimmedId && <Selection lot={lots.find((l) => l.id === props.dimmedId)} color="#f59e0b" />}
@@ -627,18 +647,27 @@ function Ground({ size, showGrid = true }: { size: number; showGrid?: boolean })
     return g;
   }, [size]);
   const edge = 0.08;
+  const grass = useMemo(() => {
+    const t = grassTexture();
+    if (!t) return { far: null, land: null };
+    const far = t.clone();
+    far.repeat.set((size + off * 2) / 4, (size + off * 2) / 4);
+    far.needsUpdate = true;
+    t.repeat.set(size / 4, size / 4);
+    return { far, land: t };
+  }, [size, off]);
   return (
     <>
       {/* Land beyond yours, out to the edge of the 50×50 world, which ends in a soil edge (nothing beyond it). */}
       <mesh rotation-x={-Math.PI / 2} position={[size / 2, -0.02, size / 2]} receiveShadow>
         <planeGeometry args={[size + off * 2, size + off * 2]} />
-        <meshStandardMaterial color="#7a9e63" />
+        <meshStandardMaterial color={NEW_LIGHT ? "#86a865" : "#7a9e63"} map={grass.far} />
       </mesh>
       <mesh geometry={BOX} material={mat("#6b4f35")} position={[size / 2, -0.04 - 0.6, size / 2]} scale={[size + off * 2, 1.2, size + off * 2]} />
       {/* Your land */}
       <mesh rotation-x={-Math.PI / 2} position={[size / 2, 0, size / 2]} receiveShadow userData={{ ground: true }}>
         <planeGeometry args={[size, size]} />
-        <meshStandardMaterial color="#9ccc65" />
+        <meshStandardMaterial color={NEW_LIGHT ? "#a3cf6e" : "#9ccc65"} map={grass.land} />
       </mesh>
       {/* Grid lines never take taps (a line's hit area is a whole tile wide, so it would block cars and buildings). */}
       {showGrid && <lineSegments geometry={lines} material={GRID_MAT} raycast={() => null} />}
