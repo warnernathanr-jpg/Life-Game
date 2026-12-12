@@ -1084,6 +1084,19 @@ _Last updated: 2026-12-12_
 - Cost on a 24x24 test city (standard quality): 369 → 534 draw calls, 349k → 428k triangles (still far under the ~31,800 calls
   before batching). Rest of the buildings follow in later parts.
 
+### 77. Everyone gets a job or school place; only working-age adults count as workers (2026-12-12)
+- **Households**: homes over 6 residents are split into households of 1–5 (singles, couples, families), so about 1 in 4
+  residents of an apartment block or high-rise is a child (before, ~70% of a big building were children).
+- **Every resident** gets a school place or a job (`populationFrom()` in `src/lib/sim.ts`), handed out in a seeded order so
+  unemployment is spread over the city; the 80 simulated walkers are taken from that list. Home, school and workplace cards
+  list everyone, and workplaces show "N of M jobs filled" (before, only walkers had jobs, so many fully staffed workplaces
+  said nobody worked there).
+- **Jobs and schools by road**: people only work or study where their home's road joins the workplace's road
+  (`Place.net`, joined stretches numbered in `placesFrom()`).
+- **City Stats**: only working-age adults (`WORKER_SHARE` = 60% of residents) look for work and staff businesses; children,
+  retirees and students no longer count as unemployed. Unemployment, worker shortage, the jobs part of city health and the
+  share of graduates use workers. Population tile shows "N workers · M looking for work". 1 sim test; cityStats tests updated.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).

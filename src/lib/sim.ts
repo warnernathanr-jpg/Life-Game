@@ -65,6 +65,8 @@ export type Place = {
   school: boolean;
   /** The road tile people use to come and go (null: no road beside it, nobody can get there). */
   entrance: Tile | null;
+  /** Which joined stretch of road the entrance is on (-1: none). People only work or study where they can drive to. */
+  net: number;
 };
 
 export type Citizen = {
@@ -94,10 +96,29 @@ function entranceOf(l: Lot, roads: Set<string>): Tile | null {
 export function placesFrom(lots: Lot[], types: Pick<BuildingTypeRow, "id" | "name" | "category" | "population" | "jobs">[]): Place[] {
   const byId = new Map(types.map((t) => [t.id, t]));
   const roads = new Set(lots.filter((l) => isRoadType(l.type_id)).map((l) => key(l.x, l.y)));
+  // Number each joined stretch of road.
+  const netOf = new Map<string, number>();
+  for (const start of roads) {
+    if (netOf.has(start)) continue;
+    const id = netOf.size;
+    const stack = [start];
+    netOf.set(start, id);
+    while (stack.length) {
+      const [x, y] = stack.pop()!.split(",").map(Number);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = key(x + dx, y + dy);
+        if (roads.has(k) && !netOf.has(k)) {
+          netOf.set(k, id);
+          stack.push(k);
+        }
+      }
+    }
+  }
   const out: Place[] = [];
   for (const l of lots) {
     const t = byId.get(l.type_id);
     if (!t || t.category === "road" || t.category === "landscape") continue;
+    const entrance = entranceOf(l, roads);
     out.push({
       id: l.id,
       typeId: t.id,
@@ -111,7 +132,8 @@ export function placesFrom(lots: Lot[], types: Pick<BuildingTypeRow, "id" | "nam
       shop: t.category === "commercial",
       park: RECREATION_IDS.has(t.id),
       school: SCHOOL_IDS.has(t.id),
-      entrance: entranceOf(l, roads),
+      entrance,
+      net: entrance ? (netOf.get(key(entrance.x, entrance.y)) ?? -1) : -1,
     });
   }
   // Stable order (by position) so people and jobs don't reshuffle when unrelated things change.
@@ -213,17 +235,22 @@ export function populationFrom(places: Place[]): Citizen[] {
   for (const c of everyone) {
     const { age, seed } = c;
     // Children 5–13 go to elementary school, 14–17 to high school (elementary if there's none); some young adults study.
-    const pickOf = (list: Place[]) => (list.length ? list[seed % list.length].id : null);
+    const home = homeById.get(c.homeId);
+    const pickOf = (all: Place[]) => {
+      const list = all.filter((p) => p.net === home?.net);
+      return list.length ? list[seed % list.length].id : null;
+    };
     if (age >= 5 && age < 14) c.schoolId = pickOf(elementary);
     else if (age >= 14 && age < 18) c.schoolId = pickOf(high) ?? pickOf(elementary);
     else if (age >= 18 && age < 23 && universities.length && seed % 2 === 0) c.schoolId = pickOf(universities);
-    if (!c.schoolId && age >= 18 && age < 67 && homeById.get(c.homeId)?.entrance) seekers.push(c);
+    if (!c.schoolId && age >= 18 && age < 67 && home?.entrance) seekers.push(c);
   }
   seekers.sort((a, b) => a.seed - b.seed || a.id.localeCompare(b.id));
   for (const c of seekers) {
     // The first workplace (starting from a seeded one) with an open job.
     for (let k = 0; k < workplaces.length; k++) {
       const w = workplaces[(c.seed + k) % workplaces.length];
+      if (w.net !== homeById.get(c.homeId)?.net) continue;
       const left = openJobs.get(w.id) ?? 0;
       if (left > 0) {
         openJobs.set(w.id, left - 1);

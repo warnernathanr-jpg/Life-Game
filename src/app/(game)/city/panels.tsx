@@ -432,7 +432,7 @@ export function CityStatsPanel({ stats, onClose }: { stats: CityStats; onClose?:
   const tone = healthTone(stats);
   const Mood = stats.happiness >= 70 ? Smile : stats.happiness >= 45 ? Meh : Frown;
   const numbers = [
-    { label: "Population", value: formatCoins(stats.population), Icon: Users, note: stats.unemployed > 0 ? `${stats.unemployed} looking for work` : "everyone housed" },
+    { label: "Population", value: formatCoins(stats.population), Icon: Users, note: stats.unemployed > 0 ? `${stats.workers} workers · ${stats.unemployed} looking for work` : stats.workers > 0 ? `${stats.workers} workers, all employed` : "no one yet" },
     { label: "Jobs", value: formatCoins(stats.jobs), Icon: Briefcase, note: stats.jobs === 0 ? "no businesses yet" : `${Math.round(stats.staffing * 100)}% staffed` },
     { label: "Happiness", value: `${stats.happiness}%`, Icon: Mood, note: stats.happiness >= 70 ? "residents are content" : stats.happiness >= 45 ? "could be better" : "residents are unhappy" },
     { label: "City score", value: formatCoins(stats.score), Icon: Star, note: "population × happiness" },
