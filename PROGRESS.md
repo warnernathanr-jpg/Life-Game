@@ -1208,6 +1208,8 @@ _Last updated: 2026-12-12_
   stands on its own stretch of wall at the right end, and the trucks and bay lines line up with the bays.
   Before/after picture: project files `graphics/fixes/fountain-and-distribution.jpg`.
 
+- **Hospital** (2026-12-12): a window in the tower's top row covered the red cross; that row now leaves the middle free.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
