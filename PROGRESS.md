@@ -1147,6 +1147,9 @@ _Last updated: 2026-12-12_
   pool light on the road, shop lamps and car lights glow; on High quality lit windows and lamps bloom. No real lights are added:
   same draw calls day and night (595 vs 596 on the 24x24 test city, Standard).
 - `?time=19:30` on `/city` or `/play` previews another time of day.
+- **Grid lines only while building** (owner's request): the tile grid shows while placing or moving a building, drawing roads,
+  trees or water, bulldozing, putting up road controls or moving the city, and is hidden otherwise (`GRID_MODES` in
+  `city-board.tsx`).
 
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
