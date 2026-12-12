@@ -5,6 +5,7 @@ import { Bell, BellRing, PartyPopper, Share, Smartphone } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { claimReward, savePushSubscription } from "@/app/(game)/actions";
 import { vapidKeyBytes } from "@/lib/push";
+import { track } from "@/lib/analytics";
 
 type Platform = "ios" | "android" | "desktop";
 type Prompt = "install" | "installed" | "notify" | "notified" | null;
@@ -40,7 +41,7 @@ function snooze(which: string) {
  * Popups for the two one-time rewards: add the app to the home screen (200 coins, paid when the app is opened from
  * the home screen), then turn on notifications there (200 more, paid once the device is subscribed).
  */
-export function RewardPrompts({ claimed }: { claimed: string[] }) {
+export function RewardPrompts({ claimed, hold = false }: { claimed: string[]; hold?: boolean }) {
   const [prompt, setPrompt] = useState<Prompt>(null);
   const [plat, setPlat] = useState<Platform>("desktop");
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
@@ -72,7 +73,7 @@ export function RewardPrompts({ claimed }: { claimed: string[] }) {
       });
       return;
     }
-    if (!standalone && !hasHome && !snoozed("install")) {
+    if (!standalone && !hasHome && !snoozed("install") && !hold) {
       const t = setTimeout(() => setPrompt("install"), 1500);
       return () => clearTimeout(t);
     }
@@ -81,9 +82,14 @@ export function RewardPrompts({ claimed }: { claimed: string[] }) {
       const t = setTimeout(() => setPrompt("notify"), 1500);
       return () => clearTimeout(t);
     }
-  }, [hasHome, hasNotify]);
+  }, [hasHome, hasNotify, hold]);
+
+  useEffect(() => {
+    if (prompt === "install" || prompt === "notify") track("prompt_shown", { which: prompt });
+  }, [prompt]);
 
   function close(which: "install" | "notify") {
+    track("prompt_dismissed", { which });
     snooze(which);
     setPrompt(null);
   }

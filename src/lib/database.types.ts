@@ -276,6 +276,12 @@ export type Database = {
         }[];
       };
       record_invite_shared: { Args: Record<string, never>; Returns: undefined };
+      track_event: {
+        Args: { p_name: string; p_props?: Record<string, string | number | boolean | null>; p_anon_id?: string | null; p_session_id?: string | null; p_path?: string | null };
+        Returns: undefined;
+      };
+      admin_funnel: { Args: { p_days?: number }; Returns: { grp: "players" | "visitors"; step: number; label: string; players: number }[] };
+      admin_events: { Args: { p_days?: number }; Returns: { name: string; events: number; players: number; last_at: string }[] };
       leaderboard: {
         Args: Record<string, never>;
         Returns: { rank: number; user_id: string; display_name: string | null; city_name: string; population: number; buildings: number; is_me: boolean }[];

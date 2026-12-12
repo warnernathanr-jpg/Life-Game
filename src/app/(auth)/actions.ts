@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { originFromHeaders } from "@/lib/origin";
 import { createClient } from "@/lib/supabase/server";
+import { track } from "@/lib/track";
 
 export type AuthState = { error?: string; info?: string; email?: string; name?: string };
 
@@ -68,6 +69,8 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
     // Email confirmation is on (hosted projects): the user finishes from the email link.
     return { info: `Check ${parsed.data.email} for a link to confirm your account.`, ...typed };
   }
+  const uuidOrNull = (v: FormDataEntryValue | null) => (typeof v === "string" && z.string().uuid().safeParse(v).success ? v : null);
+  track(supabase, "sign_up", { has_name: parsed.data.name.length > 0 }, { anonId: uuidOrNull(formData.get("aid")), sessionId: uuidOrNull(formData.get("sid")), path: "/signup" });
   redirect("/city");
 }
 

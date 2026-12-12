@@ -2,19 +2,45 @@
 
 // The Getting started card shown at the top of the app until the guide is finished (and its reward claimed) or skipped.
 // It lists the steps, ticks the ones already done and shows how to do the next one, with a button that goes there.
-import { Check, Gift, Sparkles, X } from "lucide-react";
+// The first two steps happen right here: pick a suggested task (or write your own), then check it off in the card.
+import { Check, Gift, PartyPopper, Pencil, Sparkles, X } from "lucide-react";
 import Link from "next/link";
-import { useState, useTransition } from "react";
-import { claimReward, hideTutorial } from "@/app/(game)/actions";
-import { CoinIcon } from "@/components/icons";
-import { TUTORIAL_REWARD, TUTORIAL_STEPS, currentStep, type TutorialState } from "@/lib/tutorial";
+import { useEffect, useState, useTransition } from "react";
+import { addStarterTask, claimReward, completeTask, hideTutorial } from "@/app/(game)/actions";
+import { CoinIcon, ItemIcon } from "@/components/icons";
+import { track, trackOnce } from "@/lib/analytics";
+import { STARTER_TASKS, TUTORIAL_REWARD, TUTORIAL_STEPS, currentStep, type GuideTask, type TutorialState } from "@/lib/tutorial";
 
-export function GettingStarted({ state }: { state: TutorialState }) {
+export function GettingStarted({ state, guideTask }: { state: TutorialState; guideTask?: GuideTask | null }) {
   const [pending, start] = useTransition();
   const [claimed, setClaimed] = useState(false);
+  const [earned, setEarned] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const next = currentStep(state);
   const doneCount = TUTORIAL_STEPS.filter((s) => s.done(state)).length;
+  const stepId = next?.id ?? "claim";
+  useEffect(() => {
+    trackOnce(`guide:${stepId}`, "tutorial_shown", { step: stepId, where: "card" });
+  }, [stepId]);
+
+  function pickStarter(key: string) {
+    setError(null);
+    track("tutorial_cta", { step: "task", action: `starter_${key}` });
+    start(async () => {
+      const r = await addStarterTask(key);
+      if (!r.ok) setError(r.error);
+    });
+  }
+
+  function checkOff(task: GuideTask) {
+    setError(null);
+    track("tutorial_cta", { step: "check", action: "check_in_card" });
+    start(async () => {
+      const r = await completeTask(task.id, task.slot, "guide");
+      if (r.ok) setEarned(r.coins);
+      else setError(r.error);
+    });
+  }
 
   if (claimed) {
     return (
@@ -39,7 +65,7 @@ export function GettingStarted({ state }: { state: TutorialState }) {
         <button
           type="button"
           disabled={pending}
-          onClick={() => start(async () => void (await hideTutorial()))}
+          onClick={() => start(async () => void (await hideTutorial(stepId)))}
           className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted hover:bg-raised"
         >
           <X className="size-3.5" aria-hidden /> Skip
@@ -69,16 +95,59 @@ export function GettingStarted({ state }: { state: TutorialState }) {
                   <span className="sr-only">{done ? " (done)" : current ? " (next)" : ""}</span>
                 </span>
               </div>
-              {current && (
+              {current && step.id === "task" && (
                 <div className="mt-1 pl-8">
+                  <p className="text-sm text-ink/90">{step.how}</p>
+                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {STARTER_TASKS.map((t) => (
+                      <button
+                        key={t.key}
+                        type="button"
+                        disabled={pending}
+                        onClick={() => pickStarter(t.key)}
+                        className="flex min-h-11 items-center gap-2 rounded-xl bg-surface px-3 py-2 text-left text-sm font-medium ring-1 ring-line hover:ring-accent disabled:opacity-60"
+                      >
+                        <ItemIcon icon={t.icon} area={t.area} className="size-4 shrink-0 text-accent-text" />
+                        {t.title}
+                      </button>
+                    ))}
+                  </div>
+                  <Link
+                    href="/tasks#add-task"
+                    onClick={() => track("tutorial_cta", { step: "task", action: "write_own" })}
+                    className="mt-2 inline-flex min-h-10 items-center gap-1.5 text-sm text-accent-text underline-offset-2 hover:underline"
+                  >
+                    <Pencil className="size-3.5" aria-hidden /> Or write your own
+                  </Link>
+                </div>
+              )}
+              {current && step.id === "check" && guideTask && (
+                <div className="mt-1 pl-8">
+                  <p className="text-sm text-ink/90">Done it? Check it off to earn your first coins.</p>
+                  <div className="mt-2 flex items-center gap-2 rounded-xl bg-surface px-3 py-2 ring-1 ring-line">
+                    <ItemIcon icon={guideTask.icon} area={guideTask.area} className="size-4 shrink-0 text-accent-text" />
+                    <span className="min-w-0 flex-1 text-sm font-medium break-words">{guideTask.title}</span>
+                    <button type="button" disabled={pending} onClick={() => checkOff(guideTask)} className="btn-primary min-h-10 shrink-0 px-3 py-1 text-sm">
+                      <Check className="size-4" aria-hidden /> Done · +{guideTask.coins}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {current && !(step.id === "task" || (step.id === "check" && guideTask)) && (
+                <div className="mt-1 pl-8">
+                  {earned !== null && step.id === "road" && (
+                    <p className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-good" role="status">
+                      <PartyPopper className="size-4" aria-hidden /> +{earned} coins! Now spend them on your city.
+                    </p>
+                  )}
                   <p className="text-sm text-ink/90">{hint ?? step.how}</p>
                   {step.where === "tasks" ? (
-                    <Link href={step.id === "task" ? "/tasks#add-task" : "/tasks#todo-h"} className="btn-primary mt-2 min-h-10 px-3 py-1 text-sm">
-                      {step.id === "task" ? "Add a task" : "Go to my tasks"}
+                    <Link href="/tasks#todo-h" onClick={() => track("tutorial_cta", { step: step.id, action: "go_tasks" })} className="btn-primary mt-2 min-h-10 px-3 py-1 text-sm">
+                      Go to my tasks
                     </Link>
                   ) : (
                     // A full page load: the full-screen city is its own page (see hardNavigate in city-board.tsx).
-                    <a href="/play" className="btn-primary mt-2 min-h-10 px-3 py-1 text-sm">Open my city</a>
+                    <a href="/play" onClick={() => track("tutorial_cta", { step: step.id, action: "open_city" })} className="btn-primary mt-2 min-h-10 px-3 py-1 text-sm">Open my city</a>
                   )}
                 </div>
               )}
@@ -86,6 +155,7 @@ export function GettingStarted({ state }: { state: TutorialState }) {
           );
         })}
       </ol>
+      {error && next && <p role="alert" className="mt-2 text-sm text-bad">{error}</p>}
       {!next && (
         <div className="mt-3 rounded-xl bg-accent-soft p-3">
           <p className="font-semibold">Your residents moved in and have somewhere to work. Nice!</p>
