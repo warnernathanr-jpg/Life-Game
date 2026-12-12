@@ -472,18 +472,14 @@ export const ARCH_MODELS: Record<string, Arch> = {
         ))}
         <B raw p={[0, 0.12, 0]} s={[1.12, 0.2, 1.12]} c="#a8a29e" />
         <B raw p={[0, 0.12, 0.562]} s={[0.4, 0.17, 0.02]} c="#3f5f80" />
-        {floors.map((y, i) => (
+        {floors.map((y) => (
           <group key={y}>
             <B p={[0, y, 0.552]} s={[0.9, 0.12, 0.02]} c={c.glass} metal />
             <B p={[0, y, -0.552]} s={[0.9, 0.12, 0.02]} c={c.glass} metal />
             <B p={[0.552, y, 0]} s={[0.02, 0.12, 0.9]} c={c.glass} metal />
             <B p={[-0.552, y, 0]} s={[0.02, 0.12, 0.9]} c={c.glass} metal />
-            {i % 2 === 1 && (
-              <>
-                <B raw p={[0, y - 0.025, 0.62]} s={[0.5, 0.02, 0.12]} c={CONCRETE} />
-                <B raw p={[0, y - 0.005, 0.675]} s={[0.5, 0.07, 0.008]} c="#93c5fd" />
-              </>
-            )}
+            {/* A slim slab edge under each floor's glass band, flush all round (no balconies). */}
+            <B raw p={[0, y - 0.035, 0]} s={[1.125, 0.022, 1.125]} c={TRIM} />
           </group>
         ))}
         <B raw p={[0, 3.22, 0]} s={[1.18, 0.06, 1.18]} c={TRIM} />

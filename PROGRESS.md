@@ -1117,6 +1117,7 @@ _Last updated: 2026-12-12_
   capitals, inscriptions, pediments, banners, planters), **Community Center** (gable, porch, sign, garden circle), **Gym**
   (stepped roof, glass front with mullions, sign) **Bus Station** (platform canopy, benches, timetable) and **Parking Garage**
   (deck edges, columns, cars on each level, stair tower with the P sign). New helpers: `RollDoor`, `Stack`, `Truck`.
+- **High-Rise** without the terraces (owner didn't like them): a slim slab edge under every floor instead.
 
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
