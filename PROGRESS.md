@@ -1033,6 +1033,18 @@ _Last updated: 2026-12-12_
 - Water mesh: each quad is split along the diagonal through its deepest corner; at outer corners the other diagonal made a
   triangle with all three corners on the shore, which painted a pale foam wedge past the bank.
 
+### 74. Building detail: framed windows, doors, surface textures (2026-12-12)
+- Inside a building model (`BuildingSurfaces` context in `models.tsx`), thin window-colored boxes become **framed windows** (white
+  frame, glazing bars, a sill on small ones, dark reflective glass) and thin door-colored boxes **doors** with a frame, brass knob and a
+  step. Works for all models at once, no per-model edits.
+- **Surface detail in the shader** (`city/building-looks.ts`, from world position, so no UVs and it survives batching): lap siding on
+  low walls, faint floor bands on tall ones, shingle rows on roofs (`Roof`, sloped roofs, townhome gables: `mat(c, { roof: true })`),
+  a window grid on tower glass (`metal`), streaked glass on windows. Lines fade out when closer than ~2 pixels (no shimmer zoomed out).
+  Lawns, paving and water colors (`PLAIN_COLORS`) and statues / landmarks (`NO_SURFACE_IDS`) stay plain; roads, vehicles and markers
+  never use it (only `mat(..., { surface })` does).
+- Cost: same draw calls (~330 on a 24×24 test city), about a third more triangles. Checked every model in headless Chrome (rig in
+  project files `graphics/rig/`, `?extra=1` lays out all models); not checked on a real phone.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).

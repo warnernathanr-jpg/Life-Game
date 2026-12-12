@@ -14,8 +14,8 @@ function SlopedRoof({ x, z, y, w, d, c }: { x: number; z: number; y: number; w: 
   const len = half / Math.cos(tilt);
   return (
     <>
-      <mesh geometry={BOX} material={mat(c)} position={[x, y + (half * Math.tan(tilt)) / 2, z - half / 2]} rotation={[-tilt, 0, 0]} scale={[w, 0.04, len]} castShadow />
-      <mesh geometry={BOX} material={mat(c)} position={[x, y + (half * Math.tan(tilt)) / 2, z + half / 2]} rotation={[tilt, 0, 0]} scale={[w, 0.04, len]} castShadow />
+      <mesh geometry={BOX} material={mat(c, { roof: true })} position={[x, y + (half * Math.tan(tilt)) / 2, z - half / 2]} rotation={[-tilt, 0, 0]} scale={[w, 0.04, len]} castShadow />
+      <mesh geometry={BOX} material={mat(c, { roof: true })} position={[x, y + (half * Math.tan(tilt)) / 2, z + half / 2]} rotation={[tilt, 0, 0]} scale={[w, 0.04, len]} castShadow />
     </>
   );
 }
