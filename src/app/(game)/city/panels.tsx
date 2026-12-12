@@ -239,7 +239,7 @@ export function SelectedPanel({
   onSell: () => void;
   onClose: () => void;
   /** Residents, staff or students of this building (from the city simulation). */
-  people?: { title: string; empty: string; list: { id: string; name: string; age: number; line: string; findable?: boolean }[] };
+  people?: { title: string; count?: string; empty: string; list: { id: string; name: string; age: number; line: string; findable?: boolean }[] };
   onPerson?: (id: string) => void;
   /** Color scheme picker (buildings only): the chosen seed (null = automatic). */
   colors?: { current: number | null; onPick: (seed: number | null) => void };
@@ -370,7 +370,7 @@ export function SelectedPanel({
       {people && (
         <div className="mt-4">
           <h3 className="text-sm font-semibold">
-            {people.title} {people.list.length > 0 && <span className="font-normal text-muted">· {people.list.length}</span>}
+            {people.title} {(people.count || people.list.length > 0) && <span className="font-normal text-muted">· {people.count ?? people.list.length}</span>}
           </h3>
           {people.list.length === 0 ? (
             <p className="mt-1 text-xs text-muted">{people.empty}</p>

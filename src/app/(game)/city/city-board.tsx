@@ -106,7 +106,7 @@ import {
 } from "../actions";
 import type { City3DHandle } from "./city-3d";
 import { useConfirm } from "@/components/confirm";
-import { citizensFrom, homeRoleText, placesFrom, residentsOf, roleText } from "@/lib/sim";
+import { citizensFrom, placesFrom, populationFrom, roleText } from "@/lib/sim";
 import { BuildOverlay } from "./build-overlay";
 import type { CitizenInfo } from "./traffic";
 import {
@@ -313,7 +313,9 @@ export function CityBoard(props: {
 
   // The living city: named citizens who commute, shop and visit parks (see src/lib/sim.ts).
   const places = useMemo(() => placesFrom(lots, types), [lots, types]);
-  const citizens = useMemo(() => citizensFrom(places), [places]);
+  // Everyone who lives in the city (with jobs and school places); only some are simulated walking around.
+  const everyone = useMemo(() => populationFrom(places), [places]);
+  const citizens = useMemo(() => citizensFrom(places, everyone), [places, everyone]);
   const placeById = useMemo(
     () => new Map(places.map((p) => [p.id, p])),
     [places],
@@ -1322,50 +1324,33 @@ export function CityBoard(props: {
     age: c.age,
     line,
   });
-  const simulatedById = new Map(citizens.map((c) => [c.id, c]));
+  // Lists show everyone (not just the people out walking); only the ones simulated on the map have "Find →".
+  const walking = new Set(citizens.map((c) => c.id));
+  const listed = (filter: (c: (typeof everyone)[number]) => boolean, line: (c: (typeof everyone)[number]) => string) =>
+    everyone.filter(filter).map((c) => ({ ...person(c, line(c)), findable: walking.has(c.id) }));
+  const livesIn = (c: (typeof everyone)[number]) => `Lives in a ${placeById.get(c.homeId)?.name ?? "home"}`;
   const people = !selectedPlace
     ? undefined
     : selectedPlace.homes > 0
       ? {
           title: "Who lives here",
           empty: "Nobody yet.",
-          // Everyone who lives here (the building's full population). Only some are out walking the streets, and
-          // only those can be followed with Find.
-          list: residentsOf(selectedPlace).map((r) => {
-            const c = simulatedById.get(r.id);
-            return c
-              ? person(c, roleText(c, placeById))
-              : { ...person(r, homeRoleText(r)), findable: false };
-          }),
+          list: listed((c) => c.homeId === selectedPlace.id, (c) => roleText(c, placeById)),
         }
       : selectedPlace.school
         ? {
             title: "Students",
-            empty:
-              "No students yet. Children in homes connected by road come here.",
-            list: citizens
-              .filter((c) => c.schoolId === selectedPlace.id)
-              .map((c) =>
-                person(
-                  c,
-                  `Lives in a ${placeById.get(c.homeId)?.name ?? "home"}`,
-                ),
-              ),
+            empty: "No students yet. Children in homes connected by road come here.",
+            list: listed((c) => c.schoolId === selectedPlace.id, livesIn),
           }
         : selectedPlace.jobs > 0
           ? {
               title: "Who works here",
+              count: `${everyone.filter((c) => c.workId === selectedPlace.id).length} of ${selectedPlace.jobs} jobs filled`,
               empty: selectedPlace.entrance
                 ? "Nobody yet. Build homes so people can take these jobs."
                 : "Nobody can get here without a road.",
-              list: citizens
-                .filter((c) => c.workId === selectedPlace.id)
-                .map((c) =>
-                  person(
-                    c,
-                    `Lives in a ${placeById.get(c.homeId)?.name ?? "home"}`,
-                  ),
-                ),
+              list: listed((c) => c.workId === selectedPlace.id, livesIn),
             }
           : undefined;
   const selectedPanel = selected ? (
