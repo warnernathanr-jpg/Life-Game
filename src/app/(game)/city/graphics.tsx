@@ -12,6 +12,7 @@ import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, SMAA, T
 import { ToneMappingMode } from "postprocessing";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { setSkyReflection } from "./building-looks";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GFX_MIN_FPS, gfxHigh, gfxSetting, rememberSlowDevice } from "@/lib/graphics";
 
@@ -70,6 +71,25 @@ function skyTexture() {
   return t;
 }
 
+function reflectionTexture() {
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 128;
+  const g = c.getContext("2d")!;
+  const grad = g.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, "#3d7fd1");
+  grad.addColorStop(0.42, "#a7cff2");
+  grad.addColorStop(0.5, "#eef6fc");
+  grad.addColorStop(0.53, "#8fa07a");
+  grad.addColorStop(1, "#4d5a43");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 function Atmosphere({ size, post }: { size: number; post: boolean }) {
   const get = useThree((s) => s.get);
   useLayoutEffect(() => {
@@ -85,6 +105,11 @@ function Atmosphere({ size, post }: { size: number; post: boolean }) {
     scene.environmentIntensity = 0.12;
     const sky = skyTexture();
     scene.background = sky;
+    // Reflections in building glass: a sky above, a bright horizon and green-grey ground below.
+    const refl = reflectionTexture();
+    const reflEnv = pmrem.fromEquirectangular(refl).texture;
+    refl.dispose();
+    setSkyReflection(reflEnv);
     scene.fog = new THREE.Fog("#cfe6f7", size * 1.6 + 25, size * 3.6 + 60);
     invalidate();
     return () => {
@@ -93,6 +118,8 @@ function Atmosphere({ size, post }: { size: number; post: boolean }) {
       scene.fog = null;
       env.dispose();
       sky.dispose();
+      setSkyReflection(null);
+      reflEnv.dispose();
       pmrem.dispose();
     };
   }, [get, size, post]);
