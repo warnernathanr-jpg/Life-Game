@@ -162,6 +162,9 @@ function hardNavigate(path: string) {
   window.location.assign(new URL(path, window.location.origin).href);
 }
 
+/** The tile grid only shows while building: placing, moving, drawing roads / trees / water, bulldozing, road controls and moving the city. */
+const GRID_MODES = new Set<Mode["kind"]>(["place", "move", "paint", "bulldoze", "control", "shift"]);
+
 export type Mode =
   | { kind: "idle" }
   | { kind: "place"; typeId: string }
@@ -1550,7 +1553,7 @@ export function CityBoard(props: {
               previewOk={draftPlan ? draftPlan.ok : true}
               overlay={full ? layerCells : null}
               sim={sim}
-              showGrid={!scenic}
+              showGrid={!scenic && GRID_MODES.has(mode.kind)}
             />
             {strokeInfo && (
               <div
