@@ -953,7 +953,7 @@ function alreadyPainted(current: string | undefined, paint: string) {
 }
 
 const BRIDGE_DECK = 0.03; // top of a bridge deck: level with the road surface
-const BRIDGE = { deck: mat("#4b5563"), wall: mat("#a8a29e"), wallTop: mat("#d6d3d1"), rail: mat("#e2e8f0"), line: mat("#fde047") };
+const BRIDGE = { deck: mat("#4b5563"), wood: mat("#8a6f52"), wall: mat("#a8a29e"), wallTop: mat("#d6d3d1"), rail: mat("#e2e8f0"), line: mat("#fde047") };
 
 /** Bridge tiles: a deck level with the road, with railings along the direction the road runs. */
 /** What a bridge carries: the kind of road at either end of its run of bridge tiles (4-lane wins, then 2-lane, then dirt). */
@@ -979,11 +979,14 @@ function Bridges({ tiles, roads, typeAt }: { tiles: Lot[]; roads: Set<string>; t
         const s = roadShape(t.x, t.y, roads);
         // Runs east-west when there's road to the east or west (or nothing either way), otherwise north-south.
         const alongX = s.e || s.w || !(s.n || s.s);
+        // Side walls only where no road leaves that side (a crossing on a bridge stays open to the cross road).
+        const open = { [-1]: alongX ? s.n : s.w, [1]: alongX ? s.s : s.e } as Record<number, boolean>;
+        const kind = bridgeKind(t, alongX, typeAt);
         return (
           <group key={t.id} position={[t.x + 0.5, 0, t.y + 0.5]} rotation-y={alongX ? 0 : Math.PI / 2} userData={{ lotId: t.id }}>
-            <mesh geometry={BOX} material={BRIDGE.deck} position={[0, BRIDGE_DECK / 2, 0]} scale={[1, BRIDGE_DECK, 0.92]} castShadow receiveShadow />
-            {/* Side walls: a low concrete parapet with a capstone and a metal guardrail on posts. */}
-            {[-0.42, 0.42].map((z) => (
+            <mesh geometry={BOX} material={kind === "dirt" ? BRIDGE.wood : BRIDGE.deck} position={[0, BRIDGE_DECK / 2, 0]} scale={[1, BRIDGE_DECK, 1]} castShadow receiveShadow />
+            {/* Side walls at the tile's edges: a low concrete parapet with a capstone and a metal guardrail on posts. */}
+            {[-0.465, 0.465].filter((z) => !open[Math.sign(z)]).map((z) => (
               <group key={z}>
                 <mesh geometry={BOX} material={BRIDGE.wall} position={[0, BRIDGE_DECK + 0.04, z]} scale={[1, 0.1, 0.07]} castShadow receiveShadow />
                 <mesh geometry={BOX} material={BRIDGE.wallTop} position={[0, BRIDGE_DECK + 0.095, z]} scale={[1, 0.015, 0.09]} />
@@ -994,7 +997,6 @@ function Bridges({ tiles, roads, typeAt }: { tiles: Lot[]; roads: Set<string>; t
               </group>
             ))}
             {(() => {
-              const kind = bridgeKind(t, alongX, typeAt);
               if (kind === "dirt") return null; // a plain deck for a dirt road
               if (kind === "two")
                 return <mesh geometry={BOX} material={BRIDGE.line} position={[0, BRIDGE_DECK + 0.002, 0]} scale={[0.28, 0.004, 0.04]} raycast={() => null} />;
@@ -1101,6 +1103,8 @@ function waterGeometry(tiles: Lot[], rounds: RoundEnd[] = []) {
   const index: number[] = [];
   const Y = 0.02;
   for (const t of tiles) {
+    // A bridge's deck covers its whole tile, so no water is drawn there (the water sits above the lowered road deck).
+    if (t.type_id === BRIDGE_TYPE) continue;
     const base = pos.length / 3;
     for (let j = 0; j <= 2; j++) {
       for (let i = 0; i <= 2; i++) {

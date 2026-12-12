@@ -5,14 +5,13 @@
 // cornices, parapets, striped awnings and rooftop equipment. Built from shared shapes, so batching still applies.
 import type { ReactNode } from "react";
 import * as THREE from "three";
-import { B, Cyl, PALETTE, TENT, colorsFor, isChosenScheme, mat, pick, type V3 } from "./models";
+import { B, Cyl, GlassDoors, PALETTE, TENT, colorsFor, isChosenScheme, mat, pick, type V3 } from "./models";
 
 const WIN = "#bfdbfe";
 const TRIM = "#f8fafc";
 const FOUND = "#8d8379";
 const CONCRETE = "#d6d3d1";
 const DARK = "#374151";
-const LAWN = "#65a30d";
 const BRICK = "#8a4b3a";
 
 /** A triangular prism, ridge along x, base centred: x and z in [-0.5, 0.5], y in [-0.5, 0.5] (apex at the top). */
@@ -217,6 +216,18 @@ function Stack({ p, r, h, band }: { p: V3; r: number; h: number; band: string })
   );
 }
 
+/** A tower entrance on a +z wall at depth z: dark frame, glass double doors with a centre bar, and a canopy. */
+function Entrance({ z, y, w, h }: { z: number; y: number; w: number; h: number }) {
+  return (
+    <>
+      <B raw p={[0, y, z]} s={[w + 0.04, h + 0.03, 0.016]} c={DARK} />
+      <B raw metal p={[0, y, z + 0.006]} s={[w, h, 0.012]} c="#3f5f80" />
+      <B raw p={[0, y, z + 0.014]} s={[0.012, h, 0.004]} c={DARK} />
+      <B raw p={[0, y + h + 0.04, z + 0.1]} s={[w + 0.16, 0.025, 0.2]} c={DARK} />
+    </>
+  );
+}
+
 /** A truck (cab and box trailer), nose toward +z. */
 function Truck({ p, c, long }: { p: V3; c: string; long?: boolean }) {
   const l = long ? 0.42 : 0.3;
@@ -273,29 +284,29 @@ export const ARCH_MODELS: Record<string, Arch> = {
     const door = pick(PALETTE.doors, seed, 6);
     return (
       <>
-        <B p={[0, 0, 0]} s={[0.94, 0.02, 0.94]} c={LAWN} />
-        <B raw p={[-0.08, 0.02, -0.06]} s={[0.6, 0.035, 0.5]} c={FOUND} />
-        <B p={[-0.08, 0.055, -0.06]} s={[0.56, 0.34, 0.46]} c={c.wall} />
-        <Gable x={-0.08} z={-0.06} y={0.395} w={0.56} d={0.46} h={0.22} roof={c.roof} wall={c.wall} />
-        {/* Attached garage with its own lower roof and a panelled door. */}
-        <B p={[0.3, 0.02, -0.04]} s={[0.26, 0.26, 0.4]} c={c.facade} />
-        <Gable x={0.3} z={-0.04} y={0.28} w={0.26} d={0.4} h={0.12} roof={c.roof} wall={c.facade} over={0.03} />
-        <B raw p={[0.3, 0.02, 0.161]} s={[0.2, 0.17, 0.02]} c="#e5e7eb" />
-        {[0.06, 0.1, 0.14].map((y) => (
-          <B key={y} raw p={[0.3, 0.02 + y, 0.172]} s={[0.2, 0.006, 0.006]} c="#9ca3af" />
+        <B raw p={[-0.08, 0, -0.06]} s={[0.6, 0.035, 0.5]} c={FOUND} />
+        <B p={[-0.08, 0.035, -0.06]} s={[0.56, 0.34, 0.46]} c={c.wall} />
+        <Gable x={-0.08} z={-0.06} y={0.375} w={0.56} d={0.46} h={0.22} roof={c.roof} wall={c.wall} />
+        {/* Attached garage with its own lower roof, a framed panel door and a short driveway to the street. */}
+        <B p={[0.3, 0, -0.04]} s={[0.26, 0.26, 0.4]} c={c.facade} />
+        <Gable x={0.3} z={-0.04} y={0.26} w={0.26} d={0.4} h={0.12} roof={c.roof} wall={c.facade} over={0.03} />
+        <B raw p={[0.3, 0, 0.162]} s={[0.21, 0.185, 0.008]} c={TRIM} />
+        <B raw p={[0.3, 0.005, 0.166]} s={[0.18, 0.165, 0.006]} c="#e7e5e4" />
+        {[0.045, 0.085, 0.125].map((y) => (
+          <B key={y} raw p={[0.3, y, 0.17]} s={[0.18, 0.004, 0.003]} c="#a8a29e" />
         ))}
-        <B raw p={[0.3, 0.02, 0.335]} s={[0.22, 0.008, 0.33]} c={CONCRETE} />
-        {/* Front door under a small portico, shuttered windows on both floors. */}
-        <B p={[-0.14, 0.055, 0.171]} s={[0.1, 0.18, 0.02]} c={door} />
-        <B raw p={[-0.14, 0.26, 0.21]} s={[0.18, 0.02, 0.09]} c={c.roof} />
-        {[-0.2, -0.08].map((x) => (
-          <B key={x} raw p={[x, 0.02, 0.245]} s={[0.018, 0.24, 0.018]} c={TRIM} />
+        <B raw p={[0.3, 0, 0.335]} s={[0.2, 0.008, 0.33]} c={CONCRETE} />
+        {/* Front door under a small portico, shuttered windows that stay inside the wall. */}
+        <B p={[-0.11, 0.035, 0.171]} s={[0.1, 0.18, 0.02]} c={door} />
+        <B raw p={[-0.11, 0.24, 0.21]} s={[0.15, 0.02, 0.09]} c={c.roof} />
+        {[-0.165, -0.055].map((x) => (
+          <B key={x} raw p={[x, 0, 0.245]} s={[0.016, 0.24, 0.016]} c={TRIM} />
         ))}
-        <ShutterWin x={-0.3} y={0.15} z={0.171} w={0.1} h={0.1} shutter={door} />
-        <ShutterWin x={0.06} y={0.15} z={0.171} w={0.07} h={0.1} shutter={door} />
-        <SideWin x={-0.361} y={0.15} z={-0.06} />
-        <B p={[-0.08, 0.15, -0.291]} s={[0.12, 0.1, 0.02]} c={WIN} />
-        <Chimney p={[-0.3, 0.42, -0.16]} />
+        <ShutterWin x={-0.27} y={0.13} z={0.171} w={0.08} h={0.1} shutter={door} />
+        <ShutterWin x={0.045} y={0.13} z={0.171} w={0.07} h={0.1} shutter={door} />
+        <SideWin x={-0.361} y={0.13} z={-0.06} />
+        <B p={[-0.08, 0.13, -0.291]} s={[0.12, 0.1, 0.02]} c={WIN} />
+        <Chimney p={[-0.3, 0.4, -0.16]} />
       </>
     );
   },
@@ -321,10 +332,6 @@ export const ARCH_MODELS: Record<string, Arch> = {
         <B p={[0.14, 0.11, 0.281]} s={[0.13, 0.12, 0.02]} c={WIN} />
         <B p={[-0.12, 0.34, 0.281]} s={[0.11, 0.12, 0.02]} c={WIN} />
         <B p={[0.14, 0.34, 0.281]} s={[0.11, 0.12, 0.02]} c={WIN} />
-        {/* Little dormer on the front slope. */}
-        <B p={[0.12, 0.6, 0.12]} s={[0.12, 0.1, 0.1]} c={c.wall} />
-        <B raw p={[0.12, 0.62, 0.171]} s={[0.07, 0.06, 0.012]} c="#3f5f80" />
-        <B roof p={[0.12, 0.7, 0.12]} s={[0.15, 0.025, 0.13]} c={c.roof} />
         {!join?.right && <Chimney p={[0.26, 0.62, -0.12]} />}
         <B p={[0, 0.11, -0.281]} s={[0.12, 0.12, 0.02]} c={WIN} />
         <B p={[0, 0.34, -0.281]} s={[0.12, 0.12, 0.02]} c={WIN} />
@@ -341,12 +348,11 @@ export const ARCH_MODELS: Record<string, Arch> = {
         <B p={[0, 0.05, 0]} s={[1.5, 1.55, 1.3]} c={c.facade} />
         {/* Ground floor: a stone band, entrance with a canopy and glass doors. */}
         <B raw p={[0, 0.05, 0]} s={[1.52, 0.26, 1.32]} c="#a8a29e" />
-        <B raw p={[0, 0.05, 0.662]} s={[0.28, 0.22, 0.02]} c="#3f5f80" />
-        <B raw p={[0, 0.3, 0.74]} s={[0.4, 0.025, 0.18]} c={DARK} />
+        <Entrance z={0.66} y={0.05} w={0.26} h={0.2} />
         {[-0.5, -0.25, 0.25, 0.5].map((x) => (
           <B key={`g${x}`} p={[x, 0.11, 0.661]} s={[0.16, 0.12, 0.02]} c={WIN} />
         ))}
-        {/* Three floors: windows all round, balconies with glass rails on the front. */}
+        {/* Three floors: windows all round. */}
         {floors.map((y) => (
           <group key={y}>
             {[-0.55, -0.18, 0.18, 0.55].map((x) => (
@@ -360,13 +366,6 @@ export const ARCH_MODELS: Record<string, Arch> = {
             ))}
             {[-0.4, 0, 0.4].map((z) => (
               <B key={`w${z}`} p={[-0.751, y + 0.06, z]} s={[0.02, 0.18, 0.14]} c={WIN} />
-            ))}
-            {[-0.365, 0.365].map((x) => (
-              <group key={`bal${x}`}>
-                <B raw p={[x, y, 0.72]} s={[0.36, 0.025, 0.14]} c={CONCRETE} />
-                <B raw p={[x, y + 0.025, 0.785]} s={[0.36, 0.08, 0.01]} c="#93c5fd" />
-                <B raw p={[x, y + 0.1, 0.785]} s={[0.36, 0.012, 0.014]} c={DARK} />
-              </group>
             ))}
             <B raw p={[0, y - 0.02, 0]} s={[1.52, 0.02, 1.32]} c={CONCRETE} />
           </group>
@@ -393,11 +392,6 @@ export const ARCH_MODELS: Record<string, Arch> = {
         <B raw p={[0, 0.03, 0.262]} s={[0.72, 0.035, 0.02]} c={DARK} />
         <B p={[-0.06, 0.065, 0.261]} s={[0.42, 0.18, 0.02]} c={WIN} />
         <B p={[0.25, 0.03, 0.261]} s={[0.12, 0.21, 0.02]} c="#3f3f46" />
-        {/* Sign band with "lettering". */}
-        <B raw p={[0, 0.3, 0.262]} s={[0.62, 0.09, 0.02]} c={c.band} />
-        {[-0.21, -0.12, -0.03, 0.06, 0.15].map((x) => (
-          <B key={x} raw p={[x, 0.32, 0.274]} s={[0.05, 0.045, 0.006]} c={TRIM} />
-        ))}
         <Awning y={0.26} z={0.27} w={0.72} c={c.awning} />
         <AcUnit p={[0.18, 0.48, -0.2]} />
         <B raw p={[-0.25, 0.48, -0.2]} s={[0.05, 0.12, 0.05]} c="#9ca3af" />
@@ -413,14 +407,13 @@ export const ARCH_MODELS: Record<string, Arch> = {
         <B raw p={[0, 0.39, -0.1]} s={[0.72, 0.045, 0.54]} c={TRIM} />
         <B p={[-0.1, 0.06, 0.151]} s={[0.36, 0.2, 0.02]} c={WIN} />
         <B p={[0.22, 0.03, 0.151]} s={[0.1, 0.2, 0.02]} c="#7c2d12" />
-        <B raw p={[0, 0.29, 0.152]} s={[0.5, 0.07, 0.02]} c={c.band} />
         <Awning y={0.25} z={0.16} w={0.68} c={c.awning} n={5} />
         {/* Patio: two round tables with umbrellas. */}
         {[-0.2, 0.15].map((x) => (
           <group key={x}>
-            <Cyl p={[x, 0, 0.36]} r={0.05} h={0.08} c={TRIM} />
-            <B raw p={[x, 0.08, 0.36]} s={[0.01, 0.14, 0.01]} c={DARK} />
-            <mesh geometry={TENT} material={mat(c.awning)} position={[x, 0.245, 0.36]} scale={[0.2, 0.05, 0.2]} castShadow />
+            <Cyl p={[x, 0, 0.41]} r={0.05} h={0.08} c={TRIM} />
+            <B raw p={[x, 0.08, 0.41]} s={[0.01, 0.14, 0.01]} c={DARK} />
+            <mesh geometry={TENT} material={mat(c.awning)} position={[x, 0.245, 0.41]} scale={[0.18, 0.05, 0.18]} castShadow />
           </group>
         ))}
         <AcUnit p={[0.15, 0.435, -0.25]} />
@@ -436,6 +429,7 @@ export const ARCH_MODELS: Record<string, Arch> = {
         {/* Glass lobby podium with a canopy. */}
         <B p={[0, 0.04, 0]} s={[1.5, 0.3, 1.5]} c="#cbd5e1" />
         <B raw p={[0, 0.06, 0.752]} s={[1.3, 0.22, 0.02]} c="#3f5f80" metal />
+        <GlassDoors z={0.762} y={0.04} w={0.28} h={0.21} />
         <B raw p={[0, 0.3, 0.84]} s={[0.6, 0.025, 0.2]} c={DARK} />
         <B raw p={[0, 0.34, 0]} s={[1.52, 0.03, 1.52]} c={TRIM} />
         {/* Tower: glass with vertical fins and slab edges on every side. */}
@@ -466,14 +460,14 @@ export const ARCH_MODELS: Record<string, Arch> = {
     const floors = Array.from({ length: 12 }, (_, i) => 0.35 + i * 0.24);
     return (
       <>
-        <B raw p={[0, 0, 0]} s={[1.5, 0.12, 1.5]} c={CONCRETE} />
-        <B p={[0, 0.12, 0]} s={[1.1, 3.1, 1.1]} c={c.wall} />
+        <B raw p={[0, 0, 0]} s={[1.4, 0.02, 1.4]} c={CONCRETE} />
+        <B p={[0, 0.02, 0]} s={[1.1, 3.2, 1.1]} c={c.wall} />
         {/* Corner columns and a stone base storey. */}
         {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => (
-          <B key={`${a}${b}`} raw p={[a * 0.54, 0.12, b * 0.54]} s={[0.08, 3.1, 0.08]} c={TRIM} />
+          <B key={`${a}${b}`} raw p={[a * 0.54, 0.02, b * 0.54]} s={[0.08, 3.2, 0.08]} c={TRIM} />
         ))}
-        <B raw p={[0, 0.12, 0]} s={[1.12, 0.2, 1.12]} c="#a8a29e" />
-        <B raw p={[0, 0.12, 0.562]} s={[0.4, 0.17, 0.02]} c="#3f5f80" />
+        <B raw p={[0, 0.02, 0]} s={[1.12, 0.3, 1.12]} c="#a8a29e" />
+        <Entrance z={0.561} y={0.02} w={0.32} h={0.22} />
         {floors.map((y) => (
           <group key={y}>
             <B p={[0, y, 0.552]} s={[0.9, 0.12, 0.02]} c={c.glass} metal />
@@ -485,10 +479,11 @@ export const ARCH_MODELS: Record<string, Arch> = {
           </group>
         ))}
         <B raw p={[0, 3.22, 0]} s={[1.18, 0.06, 1.18]} c={TRIM} />
-        <B p={[0, 3.28, 0]} s={[0.6, 0.18, 0.6]} c={c.roof} />
-        <WaterTank p={[0.35, 3.28, -0.3]} />
-        <AcUnit p={[-0.35, 3.28, 0.3]} />
-        <Cyl p={[0.2, 3.46, 0.2]} r={0.02} h={0.4} c="#e5e7eb" />
+        <B p={[-0.08, 3.28, -0.08]} s={[0.46, 0.18, 0.46]} c={c.roof} />
+        <WaterTank p={[0.36, 3.28, -0.36]} />
+        <AcUnit p={[-0.32, 3.28, 0.38]} />
+        <AcUnit p={[0.05, 3.28, 0.38]} />
+        <Cyl p={[0.05, 3.46, -0.2]} r={0.02} h={0.4} c="#e5e7eb" />
       </>
     );
   },
@@ -500,7 +495,7 @@ export const ARCH_MODELS: Record<string, Arch> = {
         <B raw p={[0, 0, -0.05]} s={[1.84, 0.035, 0.6]} c={FOUND} />
         <B p={[0, 0.035, -0.05]} s={[1.8, 0.48, 0.56]} c={c.wall} />
         <Gable y={0.515} z={-0.05} w={1.8} d={0.56} h={0.26} roof={c.roof} wall={c.wall} />
-        <B raw p={[0, 0.035, -0.05]} s={[0.035, 0.5, 0.58]} c={TRIM} />
+        <B raw p={[0, 0.035, -0.05]} s={[0.035, 0.475, 0.58]} c={TRIM} />
         {[-1, 1].map((sg) => (
           <group key={sg}>
             <Porch x={sg * 0.3} z={0.27} w={0.22} roof={c.roof} />
@@ -556,19 +551,16 @@ export const ARCH_MODELS: Record<string, Arch> = {
         <Parapet y={0.49} z={-0.05} w={0.72} d={0.62} h={0.035} />
         {[-0.22, 0.22].map((x) => (
           <group key={x}>
-            <B p={[x, 0.06, 0.251]} s={[0.17, 0.2, 0.02]} c={WIN} />
-            <B raw p={[x, 0.27, 0.252]} s={[0.17, 0.035, 0.02]} c="#93c5fd" />
+            <B p={[x, 0.07, 0.251]} s={[0.16, 0.2, 0.02]} c={WIN} />
           </group>
         ))}
         <B p={[0, 0.03, 0.251]} s={[0.11, 0.22, 0.02]} c={door} />
         <Awning y={0.31} z={0.26} w={0.7} c={c.awning} n={7} />
-        <B raw p={[0, 0.355, 0.262]} s={[0.42, 0.065, 0.02]} c={c.band} />
-        <Letters y={0.37} z={0.274} n={5} gap={0.07} />
         {[-0.22, 0.22].map((x) => (
           <group key={x}>
-            <Cyl p={[x, 0, 0.4]} r={0.05} h={0.08} c={TRIM} />
-            <B raw p={[x, 0.08, 0.4]} s={[0.01, 0.14, 0.01]} c={DARK} />
-            <mesh geometry={TENT} material={mat(c.awning)} position={[x, 0.245, 0.4]} scale={[0.2, 0.05, 0.2]} castShadow />
+            <Cyl p={[x, 0, 0.41]} r={0.05} h={0.08} c={TRIM} />
+            <B raw p={[x, 0.08, 0.41]} s={[0.01, 0.1, 0.01]} c={DARK} />
+            <mesh geometry={TENT} material={mat(c.awning)} position={[x, 0.2, 0.41]} scale={[0.17, 0.05, 0.17]} castShadow />
           </group>
         ))}
         <B raw p={[0.2, 0.49, -0.22]} s={[0.08, 0.14, 0.08]} c="#9ca3af" />
@@ -588,12 +580,10 @@ export const ARCH_MODELS: Record<string, Arch> = {
         <B raw p={[-0.07, 0.06, 0.262]} s={[0.02, 0.21, 0.008]} c={DARK} />
         <B p={[0.23, 0.025, 0.251]} s={[0.1, 0.24, 0.02]} c={door} />
         <Awning y={0.3} z={0.26} w={0.66} c={c.awning} n={6} />
-        <B raw p={[0, 0.34, 0.262]} s={[0.56, 0.065, 0.02]} c={c.band} />
-        <Letters y={0.355} z={0.274} n={6} gap={0.07} />
         {[-0.17, 0.17].map((x) => (
           <group key={x}>
             <B p={[x, 0.44, 0.251]} s={[0.13, 0.14, 0.02]} c={WIN} />
-            <B raw p={[x, 0.425, 0.27]} s={[0.15, 0.03, 0.04]} c="#166534" />
+            <B raw p={[x, 0.4, 0.275]} s={[0.15, 0.03, 0.04]} c="#166534" />
           </group>
         ))}
         <SideRow x={0.331} zs={[-0.2, 0.05]} y={0.44} w={0.11} h={0.13} />
@@ -618,9 +608,11 @@ export const ARCH_MODELS: Record<string, Arch> = {
             <B raw p={[x, 0.445, 0.23]} s={[0.075, 0.025, 0.075]} c="#e7e5e4" />
           </group>
         ))}
-        <B raw p={[0, 0.47, 0.06]} s={[0.74, 0.07, 0.42]} c="#e7e5e4" />
+        {/* Entablature over the columns and the whole hall, a cornice, then the temple roof on top of it. */}
+        <B raw p={[0, 0.47, -0.05]} s={[0.74, 0.065, 0.64]} c="#e7e5e4" />
         <B raw p={[0, 0.485, 0.272]} s={[0.28, 0.04, 0.01]} c="#ca8a04" />
-        <Pediment y={0.54} z={-0.04} w={0.78} d={0.66} h={0.17} c="#e7e5e4" />
+        <B raw p={[0, 0.535, -0.05]} s={[0.8, 0.018, 0.7]} c="#d6d3d1" />
+        <Pediment y={0.553} z={-0.05} w={0.78} d={0.68} h={0.15} c="#e7e5e4" />
         <B p={[0, 0.06, 0.081]} s={[0.12, 0.26, 0.02]} c="#713f12" />
         <SideRow x={0.331} zs={[-0.26, -0.04]} y={0.16} w={0.09} h={0.2} />
         <SideRow x={-0.331} zs={[-0.26, -0.04]} y={0.16} w={0.09} h={0.2} />
@@ -635,6 +627,7 @@ export const ARCH_MODELS: Record<string, Arch> = {
         <B raw p={[0, 0, 0]} s={[1.94, 0.02, 1.94]} c={CONCRETE} />
         <B p={[0, 0.02, -0.1]} s={[1.6, 0.34, 1.3]} c={c.facade} />
         <B metal p={[0, 0.05, 0.551]} s={[1.3, 0.26, 0.02]} c="#3f5f80" />
+        <GlassDoors z={0.561} y={0.02} w={0.28} h={0.22} />
         <B raw p={[0, 0.3, 0.72]} s={[0.7, 0.03, 0.34]} c={DARK} />
         <B raw p={[0, 0.285, 0.89]} s={[0.7, 0.045, 0.012]} c="#ca8a04" />
         {[-0.32, 0.32].map((x) => (
@@ -675,6 +668,7 @@ export const ARCH_MODELS: Record<string, Arch> = {
         {[-0.175, 0, 0.175].map((x) => (
           <B key={x} raw p={[x, 0.02, 0.363]} s={[0.02, 0.28, 0.008]} c={DARK} />
         ))}
+        <GlassDoors z={0.367} y={0.02} w={0.3} h={0.22} />
         {/* Marquee with a letter board and a row of bulbs, a vertical blade sign, poster cases. */}
         <B raw p={[0, 0.32, 0.5]} s={[1.1, 0.1, 0.3]} c={c.accent} />
         <B raw p={[0, 0.42, 0.6]} s={[1.0, 0.14, 0.03]} c={TRIM} />
@@ -747,8 +741,6 @@ export const ARCH_MODELS: Record<string, Arch> = {
           </group>
         ))}
         <B raw p={[-0.08, 0.35, 0.262]} s={[0.64, 0.03, 0.02]} c={TRIM} />
-        <B raw p={[-0.08, 0.4, 0.262]} s={[0.4, 0.06, 0.02]} c={TRIM} />
-        <Letters x={-0.08} y={0.415} z={0.274} n={6} w={0.035} gap={0.06} c="#b91c1c" />
         <WinRow xs={[-0.32, 0.16]} y={0.43} z={0.261} w={0.1} h={0.1} />
         <SideRow x={-0.401} zs={[-0.2, 0.05]} y={0.1} />
         <SideRow x={-0.401} zs={[-0.2, 0.05]} y={0.4} />
@@ -757,6 +749,7 @@ export const ARCH_MODELS: Record<string, Arch> = {
         {/* Hose-drying tower with a louvred top and a little pitched cap. */}
         <B wall p={[0.34, 0.02, -0.16]} s={[0.22, 0.95, 0.22]} c={red} />
         <B p={[0.34, 0.5, -0.049]} s={[0.08, 0.14, 0.02]} c={WIN} />
+        <B p={[0.34, 0.02, -0.049]} s={[0.09, 0.19, 0.02]} c="#7f1d1d" />
         {[0.76, 0.81, 0.86].map((y) => (
           <B key={y} raw p={[0.34, y, -0.047]} s={[0.12, 0.025, 0.012]} c={DARK} />
         ))}
@@ -775,8 +768,7 @@ export const ARCH_MODELS: Record<string, Arch> = {
         <B raw p={[0, 0, 0]} s={[0.94, 0.02, 0.94]} c={CONCRETE} />
         <B p={[-0.1, 0.02, -0.06]} s={[0.56, 0.46, 0.6]} c={white} />
         <B wall p={[0.24, 0.02, -0.06]} s={[0.3, 0.52, 0.62]} c={side} />
-        <B metal p={[-0.14, 0.02, 0.241]} s={[0.26, 0.26, 0.02]} c="#3f5f80" />
-        <B raw p={[-0.14, 0.02, 0.252]} s={[0.02, 0.26, 0.006]} c={DARK} />
+        <GlassDoors x={-0.14} z={0.241} y={0.02} w={0.2} h={0.22} />
         <B raw p={[-0.14, 0.28, 0.32]} s={[0.36, 0.025, 0.18]} c={TRIM} />
         {[-0.3, 0.02].map((x) => (
           <B key={x} raw p={[x, 0.02, 0.4]} s={[0.018, 0.26, 0.018]} c={TRIM} />
@@ -832,12 +824,11 @@ export const ARCH_MODELS: Record<string, Arch> = {
         <B raw p={[0.47, 1.06, -0.3]} s={[0.03, 0.004, 0.2]} c={TRIM} />
         <B raw p={[0.4, 1.06, -0.3]} s={[0.14, 0.004, 0.03]} c={TRIM} />
         {/* Emergency entrance with a canopy and an ambulance. */}
-        <B metal p={[0, 0.02, 0.201]} s={[0.4, 0.26, 0.02]} c="#3f5f80" />
+        <GlassDoors z={0.201} y={0.02} w={0.3} h={0.23} />
         <B raw p={[0, 0.3, 0.4]} s={[0.7, 0.03, 0.4]} c={TRIM} />
         {[-0.32, 0.32].map((x) => (
           <B key={x} raw p={[x, 0.02, 0.58]} s={[0.025, 0.28, 0.025]} c={TRIM} />
         ))}
-        <B raw p={[0, 0.27, 0.605]} s={[0.5, 0.05, 0.012]} c="#dc2626" />
         <Car p={[0.55, 0.02, 0.62]} c="#f8fafc" />
         <B raw p={[0.55, 0.05, 0.62]} s={[0.104, 0.012, 0.2]} c="#dc2626" />
       </>
@@ -874,17 +865,12 @@ export const ARCH_MODELS: Record<string, Arch> = {
         {[-0.5, 0, 0.5].map((x) => (
           <B key={x} raw p={[x, 0.55, -0.1]} s={[0.24, 0.02, 0.4]} c="#bfdbfe" />
         ))}
-        {/* Raised loading dock with three roll-up doors, bumpers and a canopy. */}
-        <B raw p={[0, 0.02, 0.27]} s={[1.5, 0.08, 0.12]} c="#9ca3af" />
+        {/* Three roll-up doors at ground level under a canopy, and a door for people at the end. */}
         {[-0.5, 0, 0.5].map((x) => (
-          <group key={x}>
-            <RollDoor x={x} z={0.211} y={0.1} w={0.3} h={0.28} />
-            <B raw p={[x - 0.17, 0.05, 0.335]} s={[0.03, 0.05, 0.02]} c="#111827" />
-            <B raw p={[x + 0.17, 0.05, 0.335]} s={[0.03, 0.05, 0.02]} c="#111827" />
-          </group>
+          <RollDoor key={x} x={x} z={0.211} w={0.3} h={0.3} />
         ))}
-        <B raw p={[0, 0.42, 0.29]} s={[1.6, 0.025, 0.18]} c={c.sidingDark} />
-        <B raw p={[-0.82, 0.38, 0.215]} s={[0.24, 0.07, 0.01]} c={c.accent} />
+        <B raw p={[0, 0.38, 0.29]} s={[1.6, 0.025, 0.18]} c={c.sidingDark} />
+        <B p={[-0.78, 0.02, 0.211]} s={[0.09, 0.19, 0.02]} c="#3f3f46" />
         <Truck p={[0.5, 0.02, 0.42]} c={c.accent} />
       </>
     );
@@ -907,13 +893,14 @@ export const ARCH_MODELS: Record<string, Arch> = {
           <Stack key={x} p={[x, 0.7, -0.3]} r={0.1} h={0.85} band={c.accent} />
         ))}
         {/* Silos and a pipe bridge to the side block. */}
-        {[0.42, 0.78].map((x) => (
+        {[0.6, 0.84].map((x) => (
           <group key={x}>
-            <Cyl p={[x, 0.02, 0.35]} r={0.13} h={0.6} c="#d6d3d1" />
-            <mesh geometry={TENT} material={mat("#a8a29e")} position={[x, 0.66, 0.35]} scale={[0.27, 0.12, 0.27]} castShadow />
+            <Cyl p={[x, 0.02, 0.32]} r={0.11} h={0.6} c="#d6d3d1" />
+            <mesh geometry={TENT} material={mat("#a8a29e")} position={[x, 0.66, 0.32]} scale={[0.23, 0.12, 0.23]} castShadow />
           </group>
         ))}
-        <B raw p={[0.3, 0.5, -0.05]} s={[0.4, 0.04, 0.04]} c="#9ca3af" />
+        <B raw p={[0.72, 0.4, 0.07]} s={[0.04, 0.04, 0.26]} c="#9ca3af" />
+        <B raw p={[0.72, 0.4, 0.21]} s={[0.26, 0.04, 0.04]} c="#9ca3af" />
         <RollDoor x={-0.35} z={0.601} w={0.36} h={0.36} />
         <B p={[0.1, 0.02, 0.601]} s={[0.1, 0.2, 0.02]} c="#3f3f46" />
         <WinRow xs={[0.1, 0.28]} y={0.42} z={0.601} w={0.12} h={0.1} />
@@ -936,7 +923,6 @@ export const ARCH_MODELS: Record<string, Arch> = {
         ))}
         <RollDoor x={-0.45} z={0.451} w={0.42} h={0.38} />
         <RollDoor x={0.05} z={0.451} w={0.3} h={0.32} />
-        <B raw p={[-0.2, 0.42, 0.462]} s={[0.5, 0.08, 0.012]} c={c.accent} />
         <SideRow x={-0.851} zs={[-0.5, -0.15, 0.2]} y={0.25} w={0.16} h={0.1} />
         <SideRow x={0.451} zs={[-0.5, -0.15, 0.2]} y={0.25} w={0.16} h={0.1} />
         <Stack p={[0.3, 0.57, -0.55]} r={0.06} h={0.45} band={c.accent} />
@@ -959,15 +945,11 @@ export const ARCH_MODELS: Record<string, Arch> = {
         ))}
         <AcUnit p={[1.0, 0.755, -1.1]} />
         <AcUnit p={[-1.0, 0.755, -1.1]} />
-        <B raw p={[0, 0.02, 0.45]} s={[2.5, 0.08, 0.12]} c="#9ca3af" />
         {Array.from({ length: 6 }, (_, i) => -1.05 + i * 0.42).map((x) => (
-          <group key={x}>
-            <RollDoor x={x} z={0.401} y={0.1} w={0.28} h={0.32} />
-            <B raw p={[x - 0.16, 0.05, 0.515]} s={[0.03, 0.05, 0.02]} c="#111827" />
-          </group>
+          <RollDoor key={x} x={x} z={0.401} w={0.28} h={0.34} />
         ))}
-        <B raw p={[0, 0.5, 0.48]} s={[2.6, 0.025, 0.16]} c={c.sidingDark} />
-        <B raw p={[-0.9, 0.56, 0.402]} s={[0.6, 0.1, 0.012]} c={c.accent} />
+        <B raw p={[0, 0.44, 0.48]} s={[2.6, 0.025, 0.16]} c={c.sidingDark} />
+        <B p={[1.2, 0.02, 0.401]} s={[0.09, 0.19, 0.02]} c="#3f3f46" />
         {[-0.8, 0, 0.8].map((x) => (
           <B key={x} raw p={[x, 0.02, 1.0]} s={[0.02, 0.004, 0.7]} c="#facc15" />
         ))}
