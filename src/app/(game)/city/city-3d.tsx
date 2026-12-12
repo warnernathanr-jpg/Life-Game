@@ -8,6 +8,7 @@ import type { MapControls as MapControlsImpl } from "three-stdlib";
 import { AVENUE_TYPE, BRIDGE_TYPE, DIRT_ROAD_TYPE, effectiveFacing, isRoadType, FACING_ROTATION, key, type Facing, rowJoins, roadSet, roadShape, ROAD_TYPE, strokePath, boxPath, type Lot, type Tile } from "@/lib/roads";
 import { layerColor, transitShare, type LayerCell } from "@/lib/layers";
 import { MAX_CITY_SIZE, worldOffset } from "@/lib/game";
+import { lakeBanks } from "@/lib/lake-banks";
 import { across, distToRoundLand, LAKE_ROUND, LEFT_OF, ROUND_CENTRE, roundFacing, roundOutline, roundToWorld, waterSet } from "@/lib/lakes";
 import { Clouds } from "./clouds";
 import { Buses } from "./buses";
@@ -360,7 +361,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         <Roads tiles={roadTiles.dirt} roads={roads} variant="dirt" />
         <Roads tiles={roadTiles.two} roads={roads} variant="two" />
         <Roads tiles={roadTiles.four} roads={roads} variant="four" />
-        <Water tiles={waterTiles} roads={roads} rounds={roundEnds} />
+        <Water tiles={waterTiles} roads={roads} rounds={roundEnds} size={size} />
         <Bridges tiles={bridgeTiles} roads={roads} typeAt={byTile} />
         <StreetLights lots={lots} roads={roads} minutes={props.minutes ?? 12 * 60} />
         {props.controls && props.controls.size > 0 && <RoadControls controls={props.controls} />}
@@ -1101,7 +1102,11 @@ function waterGeometry(tiles: Lot[], rounds: RoundEnd[] = []) {
     for (let j = 0; j < 2; j++) {
       for (let i = 0; i < 2; i++) {
         const a = base + j * 3 + i;
-        index.push(a, a + 3, a + 1, a + 1, a + 3, a + 4);
+        // Split along the diagonal through the quad's deepest corner: at a pond's outer corner the other diagonal
+        // makes a triangle whose corners are all on the shore, which paints a pale foam wedge past the bank.
+        const sh = (k: number) => shallow[k];
+        if (Math.min(sh(a), sh(a + 4)) < Math.min(sh(a + 1), sh(a + 3))) index.push(a, a + 3, a + 4, a, a + 4, a + 1);
+        else index.push(a, a + 3, a + 1, a + 1, a + 3, a + 4);
       }
     }
   }
@@ -1160,13 +1165,73 @@ function Boxes({ list, material, shadow }: { list: THREE.Matrix4[]; material: TH
 }
 
 /** Water tiles joined into ponds and lakes, edged by a grassy bank with rocks and reeds on sides without water. */
-function Water({ tiles, roads, rounds = [] }: { tiles: Lot[]; roads: Set<string>; rounds?: RoundEnd[] }) {
+// The grassy bank: the lawn's own green and grass texture where it meets the lawn, fading to a lusher green at the water,
+// so the shore has no visible join with the land around it (lakeBanks() builds the shape).
+const LAWN_GREEN = new THREE.Color("#a3cf6e"); // the land's material color (Ground)
+const BANK_GREEN = new THREE.Color("#5f9a3a");
+// The whole bank sits just above the water (0.02); a lawn-colored skirt takes its lawn edge down to the ground.
+const BANK_LIP = 0.022;
+const BANK_TOP = 0.027;
+const BANK_WALL = new THREE.MeshStandardMaterial({ color: "#4a7d2e", side: THREE.DoubleSide });
+let bankMat: THREE.MeshStandardMaterial | null = null;
+function bankMaterial() {
+  if (bankMat) return bankMat;
+  const map = grassTexture()?.clone() ?? null;
+  if (map) {
+    map.repeat.set(1, 1);
+    map.needsUpdate = true;
+  }
+  bankMat = new THREE.MeshStandardMaterial({ vertexColors: true, map });
+  return bankMat;
+}
+function bankGeometry(tiles: Lot[], rounds: RoundEnd[], roads: Set<string>, size: number) {
+  const { tris, walls, edges } = lakeBanks(tiles, rounds, roads);
+  const pos: number[] = [];
+  const col: number[] = [];
+  const uv: number[] = [];
+  const nrm: number[] = [];
+  const c = new THREE.Color();
+  const verts: [number, number, number, number][] = tris.map(([x, z, t]) => [x, BANK_LIP + (BANK_TOP - BANK_LIP) * t, z, t]);
+  // The skirt faces up and has the lawn's color, so from above it reads as more lawn.
+  for (const [x0, z0, x1, z1] of edges) {
+    const t0: [number, number, number, number] = [x0, BANK_LIP, z0, 0];
+    const t1: [number, number, number, number] = [x1, BANK_LIP, z1, 0];
+    const b0: [number, number, number, number] = [x0, 0, z0, 0];
+    const b1: [number, number, number, number] = [x1, 0, z1, 0];
+    // Both windings, so the side facing the lawn is always a front face (lit from above like the lawn).
+    verts.push(t0, b0, t1, t1, b0, b1, t0, t1, b0, t1, b1, b0);
+  }
+  for (const [x, y, z, t] of verts) {
+    pos.push(x, y, z);
+    c.copy(LAWN_GREEN).lerp(BANK_GREEN, t);
+    col.push(c.r, c.g, c.b);
+    // Same texture placement as the land (a plane of size tiles with the texture repeated every 4 tiles).
+    uv.push(x / 4, (size - z) / 4);
+    nrm.push(0, 1, 0); // lit exactly like the flat lawn
+  }
+  const top = new THREE.BufferGeometry();
+  top.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  top.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  top.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  top.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+  // The low edge where the bank drops to the water.
+  const wp: number[] = [];
+  for (const [x0, z0, x1, z1] of walls) {
+    const lo = 0.012;
+    wp.push(x0, BANK_TOP, z0, x0, lo, z0, x1, BANK_TOP, z1, x1, BANK_TOP, z1, x0, lo, z0, x1, lo, z1);
+  }
+  const wall = new THREE.BufferGeometry();
+  wall.setAttribute("position", new THREE.Float32BufferAttribute(wp, 3));
+  wall.computeVertexNormals();
+  return { top, wall };
+}
+
+function Water({ tiles, roads, rounds = [], size }: { tiles: Lot[]; roads: Set<string>; rounds?: RoundEnd[]; size: number }) {
   const { invalidate } = useThree();
   const geometry = useMemo(() => waterGeometry(tiles, rounds), [tiles, rounds]);
   useLayoutEffect(() => () => geometry.dispose(), [geometry]);
   const bank = useMemo(() => {
     const set = new Set(tiles.map((t) => key(t.x, t.y)));
-    const banks: THREE.Matrix4[] = [];
     const rocks: THREE.Matrix4[] = [];
     const darkRocks: THREE.Matrix4[] = [];
     const reeds: THREE.Matrix4[] = [];
@@ -1196,7 +1261,6 @@ function Water({ tiles, roads, rounds = [] }: { tiles: Lot[]; roads: Set<string>
       if (!s.w && !road(t.x - 1, t.y)) sides.push([false, t.x + W / 2, 2]);
       if (!s.e && !road(t.x + 1, t.y)) sides.push([false, t.x + 1 - W / 2, 3]);
       for (const [alongX, c, side] of sides) {
-        banks.push(alongX ? box(t.x + 0.5, 0, c, 1, 0.035, W) : box(c, 0, t.y + 0.5, W, 0.035, 1));
         // 0–2 rocks and 0–2 reed clumps per side, placed by the tile's hash so they stay put.
         for (let k = 0; k < 4; k++) {
           const h = tileHash(t.x * 4 + side, t.y * 4 + k, 31);
@@ -1219,43 +1283,9 @@ function Water({ tiles, roads, rounds = [] }: { tiles: Lot[]; roads: Set<string>
         }
       }
     }
-    // Rounded corners: a bank along the curve, and along a straight water side when no lake is across it.
-    const plain = new Set([...tiles, ...rounds].map((t) => key(t.x, t.y)));
-    const curve: number[] = [];
-    const BANK_H = 0.035;
+    // Rounded corners: rocks and reeds along the curve.
     for (const r of rounds) {
       const at = (u: number, v: number) => roundToWorld(r.x, r.y, r.f, u, v);
-      // A bank piece from (u0, v0) to (u1, v1), pushed W/2 toward the water along (nu, nv), the same strip width and
-      // inset as the straight banks on ordinary water tiles, so the two meet without a step or a gap.
-      const seg = (u0: number, v0: number, u1: number, v1: number, nu: number, nv: number) => {
-        const [x0, z0] = at(u0 + (nu * W) / 2, v0 + (nv * W) / 2);
-        const [x1, z1] = at(u1 + (nu * W) / 2, v1 + (nv * W) / 2);
-        const len = Math.hypot(x1 - x0, z1 - z0);
-        const mx = (x0 + x1) / 2;
-        const mz = (z0 + z1) / 2;
-        banks.push(box(mx, 0, mz, len + 0.012, 0.035, W, -Math.atan2(z1 - z0, x1 - x0)));
-        return [mx, mz] as const;
-      };
-      const open = (side: Facing) => {
-        const [nx, ny] = across(r.x, r.y, side);
-        return !plain.has(key(nx, ny)) && !roads.has(key(nx, ny));
-      };
-      // The curve itself is one smooth strip (no seams between pieces): its top and the low wall facing the water.
-      const ARC = 32;
-      const ring = (rad: number, a: number, y: number) => {
-        const [wx, wz] = at(rad * Math.cos(a), rad * Math.sin(a));
-        return [wx, y, wz];
-      };
-      for (let i = 0; i < ARC; i++) {
-        const a0 = (Math.PI / 2) * (i / ARC);
-        const a1 = (Math.PI / 2) * ((i + 1) / ARC);
-        const o0 = ring(1, a0, BANK_H), o1 = ring(1, a1, BANK_H);
-        const i0 = ring(1 - W, a0, BANK_H), i1 = ring(1 - W, a1, BANK_H);
-        const b0 = ring(1 - W, a0, 0), b1 = ring(1 - W, a1, 0);
-        const g0 = ring(1, a0, 0), g1 = ring(1, a1, 0);
-        curve.push(...o0, ...i0, ...o1, ...o1, ...i0, ...i1, ...i0, ...b0, ...i1, ...i1, ...b0, ...b1);
-        curve.push(...o0, ...o1, ...g0, ...g0, ...o1, ...g1); // the low edge facing the lawn
-      }
       for (let i = 0; i < 12; i++) {
         const am = (Math.PI / 2) * ((i + 0.5) / 12);
         const [mx, mz] = at((1 - W / 2) * Math.cos(am), (1 - W / 2) * Math.sin(am));
@@ -1272,19 +1302,14 @@ function Water({ tiles, roads, rounds = [] }: { tiles: Lot[]; roads: Set<string>
           }
         }
       }
-      if (open(r.f)) seg(0, 0, 1, 0, 0, 1);
-      if (open(LEFT_OF[r.f])) seg(0, 0, 0, 1, 1, 0);
     }
-    let curveGeo: THREE.BufferGeometry | null = null;
-    if (curve.length) {
-      curveGeo = new THREE.BufferGeometry();
-      curveGeo.setAttribute("position", new THREE.Float32BufferAttribute(curve, 3));
-      // roundToWorld only rotates, so every corner keeps the same winding: tops face up, the walls face the water and the lawn.
-      curveGeo.computeVertexNormals();
-    }
-    return { banks, rocks, darkRocks, reeds, tips, curveGeo };
-  }, [tiles, roads, rounds]);
-  useLayoutEffect(() => () => bank.curveGeo?.dispose(), [bank]);
+    const shore = bankGeometry(tiles, rounds, roads, size);
+    return { rocks, darkRocks, reeds, tips, shore };
+  }, [tiles, roads, rounds, size]);
+  useLayoutEffect(() => () => {
+    bank.shore.top.dispose();
+    bank.shore.wall.dispose();
+  }, [bank]);
 
   useFrame((_, delta) => {
     if (tiles.length === 0 && rounds.length === 0) return;
@@ -1296,8 +1321,8 @@ function Water({ tiles, roads, rounds = [] }: { tiles: Lot[]; roads: Set<string>
   return (
     <>
       <mesh geometry={geometry} material={WATER_MATERIAL} raycast={() => null} />
-      <Boxes list={bank.banks} material={WATER_PARTS.bank} />
-      {bank.curveGeo && <mesh geometry={bank.curveGeo} material={WATER_PARTS.bank} raycast={() => null} receiveShadow />}
+      <mesh geometry={bank.shore.top} material={bankMaterial()} raycast={() => null} receiveShadow />
+      <mesh geometry={bank.shore.wall} material={BANK_WALL} raycast={() => null} receiveShadow />
       <Boxes list={bank.rocks} material={WATER_PARTS.rock} shadow />
       <Boxes list={bank.darkRocks} material={WATER_PARTS.rockDark} shadow />
       <Boxes list={bank.reeds} material={WATER_PARTS.reed} />
