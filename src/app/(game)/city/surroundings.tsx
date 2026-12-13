@@ -3,7 +3,8 @@
 // The land around the 50×50 world, so the city sits in rolling wooded hills that fade into the haze instead of floating
 // as a square: one height-field mesh (vertex colors over the lawn's grass texture) plus instanced trees on the near
 // slopes. /dev-render?land=none hides it, for before/after shots.
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
+import { liveGfxHigh, subscribeGfx } from "@/lib/graphics";
 import * as THREE from "three";
 import { MAX_CITY_SIZE } from "@/lib/game";
 import { FIR, FIR_GREENS, LEAF_CROWN, LEAF_GREENS, TRUNK } from "./foliage";
@@ -140,11 +141,13 @@ export function Surroundings({ size }: { size: number }) {
     const { geometry, trees } = build(cx, cz);
     return { geometry, material: terrainMaterial(), trees: treeMeshes(trees) };
   }, [cx, cz]);
+  // Standard quality (older phones) leaves out the ~1,000 trees on the slopes: about 160k triangles a frame.
+  const high = useSyncExternalStore(subscribeGfx, liveGfxHigh, () => true);
   if (!scene) return null;
   return (
     <group userData={{ noBatch: true }}>
       <mesh geometry={scene.geometry} material={scene.material} receiveShadow raycast={() => null} />
-      {scene.trees.map((m, i) => <primitive key={i} object={m} />)}
+      {high && scene.trees.map((m, i) => <primitive key={i} object={m} />)}
     </group>
   );
 }

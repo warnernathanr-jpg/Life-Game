@@ -15,7 +15,7 @@ import * as THREE from "three";
 import { setSkyReflection } from "./building-looks";
 import type { Sun } from "./day-night";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { GFX_MIN_FPS, gfxHigh, gfxSetting, rememberSlowDevice } from "@/lib/graphics";
+import { GFX_MIN_FPS, gfxHigh, gfxSetting, rememberSlowDevice, setLiveGfxHigh } from "@/lib/graphics";
 
 /** Grass with soft light and dark patches and fine speckle; tiles every 4 world units. */
 let grass: THREE.CanvasTexture | null = null;
@@ -190,14 +190,27 @@ function Post({ night }: { night: number }) {
  * Auto mode: while the city animates (cars, rides), measure the frame rate over a couple of seconds once the scene has
  * settled. Too slow → the effects go off and the device is remembered as "standard".
  */
-function SpeedCheck({ onSlow }: { onSlow: () => void }) {
-  const s = useRef({ t0: 0, frames: 0, last: 0, done: false, start: 0 });
+function SpeedCheck({ onSlow, moving }: { onSlow: () => void; moving: () => boolean }) {
+  const s = useRef({ t0: 0, frames: 0, last: 0, done: false, start: 0, first: 0, slow: 0, wasMoving: false });
   useFrame(() => {
     const st = s.current;
     if (st.done) return;
     const now = performance.now();
-    // Only count runs of back-to-back frames (the city renders on demand, so a long gap means nothing changed).
-    if (now - st.last > 1000) st.start = now;
+    st.first ||= now;
+    const gap = now - st.last;
+    const steady = st.wasMoving && moving();
+    st.wasMoving = moving();
+    // Only count runs of back-to-back frames (the city renders on demand, so a long gap means nothing changed)...
+    if (gap > 1000) {
+      // ...unless the city was animating all along: then the gap was one very slow frame (a struggling phone). Three
+      // of those after the first few seconds (shader compiles) are enough.
+      if (steady && now - st.first > 4000 && ++st.slow >= 3) {
+        st.done = true;
+        onSlow();
+        return;
+      }
+      st.start = now;
+    }
     st.last = now;
     if (now - st.start < 1500) {
       // Skip shader compiles and the first moments after a pause.
@@ -241,13 +254,57 @@ function collect(root: THREE.Object3D) {
   return { parts, hidden };
 }
 
+function thaw(objects: THREE.Object3D[]) {
+  for (const o of objects) {
+    o.matrixAutoUpdate = true;
+    o.matrixWorldAutoUpdate = true;
+    for (const k of ["updateMatrixWorld", "raycast"] as const) if (Object.prototype.hasOwnProperty.call(o, k)) delete (o as Partial<THREE.Object3D>)[k];
+  }
+}
+
+const skipUpdate = () => {};
+const LOT_TOP = 12; // above the tallest model and its markers
+
+/**
+ * Freezes every subtree under `o` that holds only batched (hidden) meshes: its matrices stay as they are and the
+ * per-frame matrix pass doesn't even walk into it. Subtrees with moving parts (userData.noBatch) are left alone, and
+ * so are their ancestors. Returns whether `o` itself is all static; frozen objects are added to `out` for thawing.
+ */
+function freezeStatic(o: THREE.Object3D, out: THREE.Object3D[]): boolean {
+  if (o.userData.noBatch) return false;
+  const m = o as THREE.Mesh;
+  let all = m.isMesh ? !!m.userData.batched && !m.visible : true;
+  const kids: THREE.Object3D[] = [];
+  for (const c of o.children) {
+    if (freezeStatic(c, out)) kids.push(c);
+    else all = false;
+  }
+  if (all && (m.isMesh || o.children.length > 0)) return true; // the caller freezes the largest static subtree
+  freeze(kids, out);
+  return false;
+}
+
+function freeze(list: THREE.Object3D[], out: THREE.Object3D[]) {
+  for (const k of list) {
+    k.matrixAutoUpdate = false;
+    k.matrixWorldAutoUpdate = false;
+    k.updateMatrixWorld = skipUpdate;
+    out.push(k);
+  }
+}
+
 /** Draws the buildings under the group named "buildings" as instanced meshes; rebuilt whenever `version` changes. */
 function Batcher({ version }: { version: unknown }) {
   const { scene, invalidate } = useThree();
-  const built = useRef<{ group: THREE.Group; hidden: THREE.Mesh[] } | null>(null);
+  const built = useRef<{ group: THREE.Group; hidden: THREE.Mesh[]; frozen: THREE.Object3D[] } | null>(null);
   useEffect(() => {
     const root = scene.getObjectByName("buildings");
     if (!root) return;
+    // Thaw what the last build froze, so moved or changed parts get fresh matrices before they're collected again.
+    if (built.current) {
+      thaw(built.current.hidden);
+      thaw(built.current.frozen);
+    }
     root.updateMatrixWorld(true);
     const { parts, hidden } = collect(root);
     const group = new THREE.Group();
@@ -265,6 +322,22 @@ function Batcher({ version }: { version: unknown }) {
     for (const m of hidden) {
       m.visible = false;
       m.userData.batched = true;
+      // The hidden originals only serve taps and never move until the next rebuild: skip their per-frame matrix
+      // updates (a 50x50 city has ~75,000 of them, which cost more than the drawing on a phone's CPU).
+      m.matrixAutoUpdate = false;
+      m.matrixWorldAutoUpdate = false;
+    }
+    const frozen: THREE.Object3D[] = [];
+    if (freezeStatic(root, frozen)) freeze(root.children, frozen); // everything static: freeze each lot
+    // Taps and drags raycast every hidden part of every building; let each lot first check the ray against a box
+    // around its footprint, so a ray only looks inside the few lots it passes over.
+    for (const lot of root.children) {
+      const { w, h } = lot.userData as { w?: number; h?: number };
+      if (!w || !h) continue;
+      const p = lot.position;
+      const box = new THREE.Box3(new THREE.Vector3(p.x - w / 2 - 0.3, -0.5, p.z - h / 2 - 0.3), new THREE.Vector3(p.x + w / 2 + 0.3, LOT_TOP, p.z + h / 2 + 0.3));
+      lot.raycast = (rc: THREE.Raycaster) => (rc.ray.intersectsBox(box) ? undefined : false) as unknown as void;
+      frozen.push(lot);
     }
     const old = built.current;
     scene.add(group);
@@ -272,7 +345,7 @@ function Batcher({ version }: { version: unknown }) {
       scene.remove(old.group);
       for (const c of old.group.children) (c as THREE.InstancedMesh).dispose();
     }
-    built.current = { group, hidden };
+    built.current = { group, hidden, frozen };
     invalidate();
   }, [scene, invalidate, version]);
   useEffect(
@@ -281,6 +354,8 @@ function Batcher({ version }: { version: unknown }) {
       if (!b) return;
       scene.remove(b.group);
       for (const c of b.group.children) (c as THREE.InstancedMesh).dispose();
+      thaw(b.hidden);
+      thaw(b.frozen);
       for (const m of b.hidden) m.visible = true;
       built.current = null;
     },
@@ -289,21 +364,67 @@ function Batcher({ version }: { version: unknown }) {
   return null;
 }
 
-export function CityGraphics({ size, version, sun }: { size: number; version: unknown; sun: Sun }) {
-  const [high, setHigh] = useState(false);
+/**
+ * Standard quality: the city's shadows are drawn once and kept until something is built, moved or removed, instead of
+ * every frame (on a big city that's about as much work as drawing the city itself). Moving things (cars, buses, rides,
+ * markers) don't cast shadows here, so none get frozen on the road.
+ */
+function StaticShadows({ version }: { version: unknown }) {
+  const get = useThree((s) => s.get);
+  const refresh = useRef(0);
+  useEffect(() => {
+    const { gl } = get(); // read here: the linter won't let hook values be changed
+    gl.shadowMap.autoUpdate = false;
+    return () => {
+      gl.shadowMap.autoUpdate = true;
+    };
+  }, [get]);
+  useEffect(() => {
+    // A few frames, so parts that fill their instances in their own effects (trees, rocks, the batch) are all in.
+    refresh.current = 3;
+    get().invalidate();
+  }, [version, get]);
+  useFrame(() => {
+    if (refresh.current <= 0) return;
+    refresh.current--;
+    const { gl, scene, invalidate } = get();
+    stripMovingShadows(scene, false);
+    gl.shadowMap.needsUpdate = true;
+    if (refresh.current > 0) invalidate();
+  });
+  return null;
+}
+
+function stripMovingShadows(o: THREE.Object3D, moving: boolean) {
+  if (moving) o.castShadow = false;
+  const next = moving || !!o.userData.noBatch || !!o.userData.moving;
+  for (const c of o.children) stripMovingShadows(c, next);
+}
+
+export function CityGraphics({ size, version, sun, moving }: { size: number; version: unknown; sun: Sun; moving: () => boolean }) {
+  const [high, setHigh] = useState<boolean | null>(null);
   const [auto, setAuto] = useState(false);
+  const setDpr = useThree((s) => s.setDpr);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setHigh(gfxHigh());
     setAuto(gfxSetting() === "auto");
   }, []);
+  useEffect(() => {
+    if (high === null) return;
+    setLiveGfxHigh(high);
+    // Standard on a phone: one pixel per screen point (about half the pixels of the usual 1.5x).
+    if (!high && window.matchMedia("(pointer: coarse)").matches) setDpr(1);
+  }, [high, setDpr]);
   return (
     <>
-      <Atmosphere size={size} post={high} sun={sun} />
+      {high !== null && <Atmosphere size={size} post={high} sun={sun} />}
       <Batcher version={version} />
+      {high === false && <StaticShadows version={version} />}
       {high && <Post night={sun.night} />}
       {high && auto && (
         <SpeedCheck
+          moving={moving}
           onSlow={() => {
             rememberSlowDevice();
             setHigh(false);
