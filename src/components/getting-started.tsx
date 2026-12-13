@@ -37,7 +37,7 @@ export function GettingStarted({ state, guideTask }: { state: TutorialState; gui
     track("tutorial_cta", { step: "check", action: "check_in_card" });
     start(async () => {
       const r = await completeTask(task.id, task.slot, "guide");
-      if (r.ok) setEarned(r.coins);
+      if (r.ok) setEarned(r.coins + r.dailyBonus);
       else setError(r.error);
     });
   }

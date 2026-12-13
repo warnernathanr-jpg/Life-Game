@@ -3,13 +3,15 @@ import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
 import Link from "next/link";
 import { SettingsForms } from "./settings-forms";
+import { ReminderSettings } from "./reminder-settings";
+import { DEFAULT_REMINDER_HOUR } from "@/lib/reminders";
 
 export const metadata: Metadata = { title: "Settings · LifeCity" };
 
 async function SettingsContent() {
   const { email, supabase } = await requireUser();
   const [{ data: profile }, { data: isAdmin }] = await Promise.all([
-    supabase.from("profiles").select("display_name").maybeSingle(),
+    supabase.from("profiles").select("display_name, reminders_on, reminder_hour").maybeSingle(),
     supabase.rpc("am_admin"),
   ]);
   return (
@@ -23,6 +25,7 @@ async function SettingsContent() {
           <span aria-hidden className="text-muted">→</span>
         </Link>
       )}
+      <ReminderSettings on={profile?.reminders_on ?? true} hour={profile?.reminder_hour ?? DEFAULT_REMINDER_HOUR} />
       <SettingsForms email={email} name={profile?.display_name ?? ""} />
     </>
   );

@@ -3,7 +3,7 @@
 Where the project stands. Read with [PROJECT.md](./PROJECT.md) at the start of every session, and update this file
 when a piece of work is finished.
 
-_Last updated: 2026-12-12_
+_Last updated: 2026-12-13_
 
 ## Done
 
@@ -1210,6 +1210,28 @@ _Last updated: 2026-12-12_
 
 - **Hospital** (2026-12-12): a window in the tower's top row covered the red cross; that row now leaves the middle free.
 
+### 86. Daily reminders and the daily bonus (2026-12-13)
+- **Sending notifications works now.** New VAPID key pair: the public key is in `src/lib/push.ts`, the private key is the
+  Vercel env var `VAPID_PRIVATE_KEY` (sensitive). The old key's private half was never stored, so devices subscribed with it
+  move to the new key by themselves the next time the app opens with permission already granted (`refreshSubscription()` in
+  `src/lib/push-client.ts`; no prompt), and the old endpoint is forgotten.
+- **Daily reminder**: once a day at the player's local hour (default 6 PM; 9 AM / noon / 6 PM / 8 PM), skipped if they already
+  checked off a task that day. After 3 ignored reminders in a row it drops to once a week; after 8 it stops until they play again.
+  pg_cron in Supabase calls `POST /api/reminders` every hour with the shared secret (`x-reminder-secret`; Vault
+  `reminder_secret` = Vercel `REMINDER_SECRET`). `reminders_due(secret)` picks who is due and logs them (`private.reminder_log`,
+  event `reminder_sent`), the route sends with `web-push` (TTL 4 h, tag `daily-reminder`) and drops dead devices
+  (`reminders_drop_devices`). The publishable key is enough: the secret is the guard. Copy in `src/lib/reminders.ts` (three
+  lines, uses the city's name if the player named it). Tapping opens `/tasks?from=reminder` (event `reminder_open`).
+- **Settings → Reminders**: on/off and time (`profiles.reminders_on`, `reminder_hour`), plus this device's state (on / turn on /
+  stop here / blocked / iPhone needs the home-screen app).
+- **Notifications popup** now asks for the daily reminder, right after the first check-off, on any browser that can get pushes
+  (Android and computers without installing; iPhone only from the home-screen app). Before, it only showed in the home-screen app.
+- **Daily bonus**: the first check-off of each local day pays 10 + 5 per earlier day played, up to 30 (`claim_daily_bonus()`,
+  called by `completeTask`; `private.daily_bonuses`, ledger kind `bonus`). Days played never reset (no streaks). Shown in the
+  check-off message and coin pop, and as a line at the top of Tasks (`my_daily_bonus()`). Event `daily_bonus`.
+- Migrations `20261213000000_daily_reminders.sql`, `20261213000100_reminder_schedule.sql` (pg_cron + pg_net). 18 pgTAP tests
+  (`daily_reminders.test.sql`), 2 unit tests (`reminders.test.ts`).
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
@@ -1223,7 +1245,7 @@ _Last updated: 2026-12-12_
    income for cosmetics. **Phase E**: friends' cities and seasonal events.
 4. CC0 3D models (e.g. Kenney city kit).
 5. City depth: adjacency effects (shops near homes, industry far from them), small passive income.
-6. Polish: building animations, phone app (PWA) and reminders.
+6. Polish: building animations, phone app (PWA).
 
 ## Notes
 - Next.js 16: middleware is `src/proxy.ts`; with Cache Components, session reads go inside `<Suspense>`
