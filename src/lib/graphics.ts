@@ -44,3 +44,20 @@ export function rememberSlowDevice() {
 
 /** Frames per second below which auto mode turns the effects off. */
 export const GFX_MIN_FPS = 40;
+
+// What the city is drawing right now (true = full polish), for parts outside CityGraphics that have a lighter
+// standard version (e.g. the trees on the hills). Set by CityGraphics once it has read the setting.
+let liveHigh = true;
+const listeners = new Set<() => void>();
+export function setLiveGfxHigh(v: boolean) {
+  if (v === liveHigh) return;
+  liveHigh = v;
+  for (const l of listeners) l();
+}
+export function subscribeGfx(l: () => void) {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+export function liveGfxHigh() {
+  return liveHigh;
+}
