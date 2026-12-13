@@ -10,9 +10,11 @@ export const metadata: Metadata = { title: "Settings · LifeCity" };
 
 async function SettingsContent() {
   const { email, supabase } = await requireUser();
-  const [{ data: profile }, { data: isAdmin }] = await Promise.all([
-    supabase.from("profiles").select("display_name, reminders_on, reminder_hour").maybeSingle(),
+  const [{ data: profile }, { data: isAdmin }, { data: reminders }] = await Promise.all([
+    supabase.from("profiles").select("display_name").maybeSingle(),
     supabase.rpc("am_admin"),
+    // Separate read: until the reminders migration is applied these columns don't exist, and the card stays hidden.
+    supabase.from("profiles").select("reminders_on, reminder_hour").maybeSingle(),
   ]);
   return (
     <>
@@ -25,7 +27,7 @@ async function SettingsContent() {
           <span aria-hidden className="text-muted">→</span>
         </Link>
       )}
-      <ReminderSettings on={profile?.reminders_on ?? true} hour={profile?.reminder_hour ?? DEFAULT_REMINDER_HOUR} />
+      {reminders && <ReminderSettings on={reminders.reminders_on ?? true} hour={reminders.reminder_hour ?? DEFAULT_REMINDER_HOUR} />}
       <SettingsForms email={email} name={profile?.display_name ?? ""} />
     </>
   );
