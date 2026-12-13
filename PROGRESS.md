@@ -3,7 +3,7 @@
 Where the project stands. Read with [PROJECT.md](./PROJECT.md) at the start of every session, and update this file
 when a piece of work is finished.
 
-_Last updated: 2026-12-12_
+_Last updated: 2026-12-13_
 
 ## Done
 
@@ -1209,6 +1209,20 @@ _Last updated: 2026-12-12_
   Before/after picture: project files `graphics/fixes/fountain-and-distribution.jpg`.
 
 - **Hospital** (2026-12-12): a window in the tower's top row covered the red cross; that row now leaves the middle free.
+
+### 86. Faster on phones: big-city frame cost, a lighter Standard, Auto that really falls back (2026-12-13)
+- **Big cities' per-frame CPU work**: the ~75,000 hidden building parts kept for taps (the batch draws them) had their matrices
+  recomputed every frame. After each batch build they're frozen (`freezeStatic()` in `graphics.tsx`: static subtrees skip the
+  matrix pass until the next rebuild, which thaws them first). 50x50 test city: matrix pass 16.7 → 2.3 ms a frame on a desktop CPU.
+- **Taps and drags**: each lot checks the ray against a box around its footprint first (`raycast` on the lot group, which stops
+  three from walking into lots the ray misses), so a pointer move no longer tests every hidden part (~10 ms → under 1 ms per move).
+- **Standard quality** (older phones, and where Auto falls back): shadows drawn once and kept until something is built or removed
+  (`StaticShadows`; moving things, under `userData.moving` / `noBatch`, don't cast there), no trees on the hills
+  (`setLiveGfxHigh()` / `liveGfxHigh()` in `src/lib/graphics.ts`), and 1x pixel ratio on touch screens. 50x50: 782 → 441 draw calls,
+  2.66M → 1.34M triangles a frame; a new player's 8x8 city: 516k → 353k triangles at less than half the pixels.
+- **Auto**: the speed test only counted back-to-back frames under a second apart, so a phone too slow for that never fell back.
+  While the city is animating, three frames over a second apart now count as slow too.
+- High quality looks the same (pixel diff of before/after renders: only the moving clouds and water differ).
 
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate

@@ -372,17 +372,20 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         <Bridges tiles={bridgeTiles} roads={roads} typeAt={byTile} />
         <StreetLights lots={lots} roads={roads} night={sun.night} />
         {props.controls && props.controls.size > 0 && <RoadControls controls={props.controls} />}
+        {/* Moving things: left out of standard quality's kept shadows (graphics.tsx). */}
+        <group userData={{ moving: true }}>
         {props.sim && <Traffic sim={props.sim} roads={roads} controls={props.controls} transit={transit} />}
         {props.sim && <Taxis places={props.sim.places} roads={roads} paused={props.sim.paused} />}
         {props.sim && <Buses places={props.sim.places} roads={roads} paused={props.sim.paused} />}
         {props.sim && <Emergencies places={props.sim.places} roads={roads} paused={props.sim.paused} onNews={props.sim.onNews} />}
+        </group>
         </group>
         {props.overlay && <LayerOverlay cells={props.overlay} byTile={byTile} />}
         <Wilds size={size} occupied={byTile} rounds={roundEnds} />
         <Clouds from={-worldOffset(size)} to={size + worldOffset(size)} moving={isMoving} />
         <group name="buildings">
         {buildings.map((b) => (
-          <group key={b.id} position={[b.x + b.w / 2, 0, b.y + b.h / 2]} userData={{ lotId: b.id }}>
+          <group key={b.id} position={[b.x + b.w / 2, 0, b.y + b.h / 2]} userData={{ lotId: b.id, w: b.w, h: b.h }}>
             {/* Turn the model so its front (doors, awnings) faces the road. */}
             {(() => {
               const facing = effectiveFacing(b, roads);
@@ -414,7 +417,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         ))}
         </group>
       </group>
-      <CityGraphics size={size} version={lots} sun={sun} />
+      <CityGraphics size={size} version={lots} sun={sun} moving={isMoving} />
 
       {props.selectedId && <Selection lot={lots.find((l) => l.id === props.selectedId)} />}
       {props.dimmedId && <Selection lot={lots.find((l) => l.id === props.dimmedId)} color="#f59e0b" />}
