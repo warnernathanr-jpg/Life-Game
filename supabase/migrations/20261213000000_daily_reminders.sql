@@ -16,7 +16,7 @@ alter table public.profiles
   add column reminder_hour smallint not null default 18 check (reminder_hour in (9, 12, 18, 20));
 grant update (reminders_on, reminder_hour) on public.profiles to authenticated;
 
--- Reminders sent: one row per player per local day. opened_at is set when the notification is tapped.
+-- Reminders sent: one row per player per local day (opens are logged as reminder_open events).
 create table private.reminder_log (
   user_id uuid not null references public.profiles (id) on delete cascade,
   day date not null,
