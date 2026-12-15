@@ -1,12 +1,12 @@
 "use client";
 
-// The land around the 50×50 world, so the city sits in rolling wooded hills that fade into the haze instead of floating
+// The land around the world (at least 50 wide), so the city sits in rolling wooded hills that fade into the haze instead of floating
 // as a square: one height-field mesh (vertex colors over the lawn's grass texture) plus instanced trees on the near
 // slopes. /dev-render?land=none hides it, for before/after shots.
 import { useMemo, useSyncExternalStore } from "react";
 import { liveGfxHigh, subscribeGfx } from "@/lib/graphics";
 import * as THREE from "three";
-import { MAX_CITY_SIZE } from "@/lib/game";
+import { worldSize } from "@/lib/game";
 import { FIR, FIR_GREENS, LEAF_CROWN, LEAF_GREENS, TRUNK } from "./foliage";
 import { grassTexture } from "./graphics";
 import { leafMat, mat } from "./models";
@@ -48,8 +48,8 @@ const stretch = (t: number) => Math.sign(t) * (150 * Math.abs(t) + 900 * Math.ab
 
 type Tree = { x: number; z: number; y: number; s: number; fir: boolean; c: string };
 
-function build(cx: number, cz: number) {
-  const H = MAX_CITY_SIZE / 2; // half the world's width
+function build(cx: number, cz: number, world: number) {
+  const H = world / 2; // half the world's width
   const g = new THREE.PlaneGeometry(2, 2, SEGS, SEGS).rotateX(-Math.PI / 2);
   const pos = g.getAttribute("position") as THREE.BufferAttribute;
   const uv = g.getAttribute("uv") as THREE.BufferAttribute;
@@ -72,7 +72,7 @@ function build(cx: number, cz: number) {
     const x = pos.getX(i), z = pos.getZ(i);
     const h = heightAt(x, z);
     pos.setY(i, h - 0.03);
-    const dx = Math.max(0, Math.abs(x) - MAX_CITY_SIZE / 2), dz = Math.max(0, Math.abs(z) - MAX_CITY_SIZE / 2);
+    const dx = Math.max(0, Math.abs(x) - H), dz = Math.max(0, Math.abs(z) - H);
     const e = Math.hypot(dx, dz);
     const n = fbm(x / 6 + 30, z / 6, 3);
     col.copy(C.meadow).lerp(n > 0.5 ? C.forest : C.forestDark, smooth(2, 30, e) * (0.45 + 0.25 * n));
@@ -136,11 +136,12 @@ function treeMeshes(trees: Tree[]) {
 
 export function Surroundings({ size }: { size: number }) {
   const cx = size / 2, cz = size / 2;
+  const world = worldSize(size);
   const scene = useMemo(() => {
     if (!SHOW) return null;
-    const { geometry, trees } = build(cx, cz);
+    const { geometry, trees } = build(cx, cz, world);
     return { geometry, material: terrainMaterial(), trees: treeMeshes(trees) };
-  }, [cx, cz]);
+  }, [cx, cz, world]);
   // Standard quality (older phones) leaves out the ~1,000 trees on the slopes: about 160k triangles a frame.
   const high = useSyncExternalStore(subscribeGfx, liveGfxHigh, () => true);
   if (!scene) return null;
