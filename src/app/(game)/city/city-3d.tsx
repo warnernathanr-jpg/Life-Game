@@ -23,10 +23,11 @@ import { ParkRides } from "./park-rides";
 import { palFor } from "./models-catalog";
 import { DayNight, GRID_MAT, StreetLights, useSun, WATER_LIGHT } from "./day-night";
 import { RoadControls } from "./road-controls";
-import { CityGraphics, grassTexture } from "./graphics";
+import { CityGraphics, grassTexture, useLodUpdates } from "./graphics";
+import { LodInstances } from "./lod";
 import type { RoadControlKind } from "@/lib/database.types";
 import { BOX, BuildingModel, GoodsMarker, MODEL_HEIGHT, NoRoadMarker, OCTA, WorkerMarker, colorSeed, leafMat, mat } from "./models";
-import { BARK, FIR, FIR_GREENS, FOLIAGE_ON, GRASS, LEAF_BUSH, LEAF_CROWN, LEAF_GREENS, TRUNK } from "./foliage";
+import { BARK, FAR_SHAPE, FIR, FIR_GREENS, FOLIAGE_ON, GRASS, LEAF_BUSH, LEAF_CROWN, LEAF_GREENS, TRUNK } from "./foliage";
 import { Surroundings } from "./surroundings";
 import { withGrassVariation } from "./grass";
 
@@ -1185,19 +1186,15 @@ function waterGeometry(tiles: Lot[], rounds: RoundEnd[] = []) {
 
 /** Instanced boxes from a list of matrices (re-uploaded when the list changes). */
 function Boxes({ list, material, shadow }: { list: THREE.Matrix4[]; material: THREE.Material; shadow?: boolean }) {
-  const ref = useRef<THREE.InstancedMesh>(null);
   const { invalidate } = useThree();
+  // Level of detail (lod.ts): off-screen areas are skipped and far road paint is left out.
+  const lod = useMemo(() => new LodInstances([{ geo: BOX, mat: material, mats: list, cast: shadow }]), [list, material, shadow]);
   useLayoutEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
-    list.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
-    mesh.count = list.length;
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
     invalidate();
-  }, [list, invalidate]);
-  const cap = Math.max(1, list.length);
-  return <instancedMesh key={cap} ref={ref} args={[BOX, material, cap]} castShadow={shadow} receiveShadow raycast={() => null} />;
+    return () => lod.dispose();
+  }, [lod, invalidate]);
+  useLodUpdates(() => lod);
+  return <primitive object={lod.group} />;
 }
 
 /** Water tiles joined into ponds and lakes, edged by a grassy bank with rocks and reeds on sides without water. */
@@ -1382,12 +1379,6 @@ const WILD = {
  * Anything built on a tile clears it. Drawn as instanced meshes that ignore clicks.
  */
 function Wilds({ size, occupied, rounds }: { size: number; occupied: Map<string, Lot>; rounds: RoundEnd[] }) {
-  const rockRef = useRef<THREE.InstancedMesh>(null);
-  const tuftRef = useRef<THREE.InstancedMesh>(null);
-  const bushRef = useRef<THREE.InstancedMesh>(null);
-  const trunkRef = useRef<THREE.InstancedMesh>(null);
-  const crownRef = useRef<THREE.InstancedMesh>(null);
-  const pineRef = useRef<THREE.InstancedMesh>(null);
   const { invalidate } = useThree();
   const parts = useMemo(() => {
     const MARGIN = worldOffset(size); // locked land out to the world edge
@@ -1480,42 +1471,24 @@ function Wilds({ size, occupied, rounds }: { size: number; occupied: Map<string,
     }
     return { rock, tuft, bush, trunk, crown, pine, crownC, pineC };
   }, [size, occupied, rounds]);
+  // Drawn with level of detail (lod.ts): off-screen areas are skipped, far grass tufts left out, far trees simplified.
+  const lod = useMemo(() => {
+    const col = (list: string[]) => list.map((hex) => new THREE.Color(hex));
+    return new LodInstances([
+      { geo: OCTA, mat: WILD.rock, mats: parts.rock, cast: true },
+      { geo: GRASS, mat: WILD.tuft, mats: parts.tuft },
+      { geo: LEAF_BUSH, mat: WILD.bush, mats: parts.bush, cast: true, far: FAR_SHAPE.get(LEAF_BUSH) },
+      { geo: TRUNK, mat: WILD.trunk, mats: parts.trunk },
+      { geo: LEAF_CROWN, mat: WILD.crown, mats: parts.crown, colors: col(parts.crownC), far: FAR_SHAPE.get(LEAF_CROWN) },
+      { geo: FIR, mat: WILD.pine, mats: parts.pine, colors: col(parts.pineC), far: FAR_SHAPE.get(FIR) },
+    ]);
+  }, [parts]);
   useLayoutEffect(() => {
-    for (const [ref, list] of [
-      [rockRef, parts.rock],
-      [tuftRef, parts.tuft],
-      [bushRef, parts.bush],
-      [trunkRef, parts.trunk],
-      [crownRef, parts.crown],
-      [pineRef, parts.pine],
-    ] as const) {
-      const mesh = ref.current;
-      if (!mesh) continue;
-      list.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
-      const colors = ref === crownRef ? parts.crownC : ref === pineRef ? parts.pineC : null;
-      if (colors) {
-        const c = new THREE.Color();
-        colors.forEach((hex, i) => mesh.setColorAt(i, c.set(hex)));
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      }
-      mesh.count = list.length;
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
-    }
     invalidate();
-  }, [parts, invalidate]);
-  const cap = (n: number) => Math.max(1, n);
-  const none = () => null;
-  return (
-    <>
-      <instancedMesh key={`r${cap(parts.rock.length)}`} ref={rockRef} args={[OCTA, WILD.rock, cap(parts.rock.length)]} castShadow raycast={none} />
-      <instancedMesh key={`t${cap(parts.tuft.length)}`} ref={tuftRef} args={[GRASS, WILD.tuft, cap(parts.tuft.length)]} raycast={none} />
-      <instancedMesh key={`b${cap(parts.bush.length)}`} ref={bushRef} args={[LEAF_BUSH, WILD.bush, cap(parts.bush.length)]} castShadow raycast={none} />
-      <instancedMesh key={`k${cap(parts.trunk.length)}`} ref={trunkRef} args={[TRUNK, WILD.trunk, cap(parts.trunk.length)]} raycast={none} />
-      <instancedMesh key={`c${cap(parts.crown.length)}`} ref={crownRef} args={[LEAF_CROWN, WILD.crown, cap(parts.crown.length)]} raycast={none} />
-      <instancedMesh key={`p${cap(parts.pine.length)}`} ref={pineRef} args={[FIR, WILD.pine, cap(parts.pine.length)]} raycast={none} />
-    </>
-  );
+    return () => lod.dispose();
+  }, [lod, invalidate]);
+  useLodUpdates(() => lod);
+  return <primitive object={lod.group} />;
 }
 
 

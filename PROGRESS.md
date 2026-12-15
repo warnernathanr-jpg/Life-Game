@@ -1237,6 +1237,15 @@ _Last updated: 2026-12-15_
   160 / Health 175, farmers' market 180 / Health 125, post office 180 / Work 100, dog park 70 / Health 50, recycling 200 / Work 200,
   solar farm 300 / Work 300); 4 pgTAP tests (`more_buildings.test.sql`, not run here). **Not applied live yet**: the buildings
   appear in the build menu once the owner applies it. Render sheet: project files `graphics/new-buildings/`.
+### 89. Simpler graphics far away and off screen (level of detail) (2026-12-15)
+- `city/lod.ts` (`LodInstances`): the batched buildings, the forest past the edge, road and lake-bank pieces and street lights
+  are filed by 8x8-tile area and size class (under 0.12, under 0.25, bigger). Each frame (`useLodUpdates()` in graphics.tsx)
+  areas off screen are skipped (an area stays in while its shadow could fall into view), tiny then small parts are left out
+  once they'd be under ~2.5 px, and tree crowns far away switch to low-poly stand-ins (`FAR_SHAPE` in foliage.ts). Meshes are
+  only refilled when an area changes state; kept shadows (Standard) are redrawn then.
+- 80x80 test city on a phone-sized screen: 3.29M → 0.63M triangles zoomed out, 0.34M close up (it drew everything in every
+  view before). 24x24: 0.56M → 0.25M; new player's 8x8 with forest: 0.38M → 0.12–0.20M. Draw calls about the same or fewer.
+  Close-up and street views are pixel-identical; zoomed out under 1% of pixels change. `/dev-render?lod=off` draws everything.
 ### 88. Daily reminders and the daily bonus (2026-12-13)
 - **Sending notifications works now.** New VAPID key pair: the public key is in `src/lib/push.ts`, the private key is the
   Vercel env var `VAPID_PRIVATE_KEY` (sensitive). The old key's private half was never stored, so devices subscribed with it

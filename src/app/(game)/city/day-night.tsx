@@ -9,6 +9,8 @@ import * as THREE from "three";
 import { isRoadType, roadShape, type Lot } from "@/lib/roads";
 import { setNightLook } from "./building-looks";
 import { setCloudLight } from "./clouds";
+import { useLodUpdates } from "./graphics";
+import { LodInstances } from "./lod";
 import { mat, PALETTE } from "./models";
 
 export type Sun = {
@@ -184,27 +186,35 @@ export function StreetLights({ lots, roads, night }: { lots: Lot[]; roads: Set<s
     return out;
   }, [lots, roads]);
 
-  const poles = useRef<THREE.InstancedMesh>(null);
-  const heads = useRef<THREE.InstancedMesh>(null);
   const pools = useRef<THREE.InstancedMesh>(null);
   const { invalidate } = useThree();
+
+  // Poles and heads are drawn with level of detail (lod.ts): skipped off screen, far heads left out.
+  const lod = useMemo(() => {
+    const q = new THREE.Quaternion();
+    const at = (x: number, y: number, z: number, sx: number, sy: number, sz: number) =>
+      new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz));
+    return new LodInstances([
+      { geo: POLE, mat: POLE_MAT, mats: spots.map((p) => at(p.x, 0.2, p.z, 1, 0.4, 1)), cast: true },
+      { geo: HEAD, mat: mat("#fef3c7"), mats: spots.map((p) => at(p.x, 0.41, p.z, 0.06, 0.025, 0.06)) },
+    ]);
+  }, [spots]);
+  useLodUpdates(() => lod);
 
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     spots.forEach((p, i) => {
-      poles.current?.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, 0.2, p.z), q, new THREE.Vector3(1, 0.4, 1)));
-      heads.current?.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, 0.41, p.z), q, new THREE.Vector3(0.06, 0.025, 0.06)));
       pools.current?.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, 0.035, p.z), q, new THREE.Vector3(0.38, 1, 0.38)));
     });
-    for (const r of [poles, heads, pools]) {
-      if (!r.current) continue;
-      r.current.count = spots.length;
-      r.current.instanceMatrix.needsUpdate = true;
-      r.current.computeBoundingSphere();
+    if (pools.current) {
+      pools.current.count = spots.length;
+      pools.current.instanceMatrix.needsUpdate = true;
+      pools.current.computeBoundingSphere();
     }
     invalidate();
-  }, [spots, invalidate]);
+    return () => lod.dispose();
+  }, [spots, lod, invalidate]);
 
   useLayoutEffect(() => {
     const dark = Math.max(0, (night - 0.3) / 0.7);
@@ -217,8 +227,7 @@ export function StreetLights({ lots, roads, night }: { lots: Lot[]; roads: Set<s
   const cap = spots.length;
   return (
     <group>
-      <instancedMesh key={`p${cap}`} ref={poles} args={[POLE, POLE_MAT, cap]} castShadow raycast={() => null} />
-      <instancedMesh key={`h${cap}`} ref={heads} args={[HEAD, mat("#fef3c7"), cap]} raycast={() => null} />
+      <primitive object={lod.group} />
       <instancedMesh key={`g${cap}`} ref={pools} args={[POOL, POOL_MAT, cap]} raycast={() => null} renderOrder={2} />
     </group>
   );

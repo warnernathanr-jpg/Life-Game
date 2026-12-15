@@ -13,6 +13,8 @@ import { ToneMappingMode } from "postprocessing";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { setSkyReflection } from "./building-looks";
+import { FAR_SHAPE } from "./foliage";
+import { findSun, LodInstances } from "./lod";
 import type { Sun } from "./day-night";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GFX_MIN_FPS, gfxHigh, gfxSetting, rememberSlowDevice, setLiveGfxHigh } from "@/lib/graphics";
@@ -296,7 +298,7 @@ function freeze(list: THREE.Object3D[], out: THREE.Object3D[]) {
 /** Draws the buildings under the group named "buildings" as instanced meshes; rebuilt whenever `version` changes. */
 function Batcher({ version }: { version: unknown }) {
   const { scene, invalidate } = useThree();
-  const built = useRef<{ group: THREE.Group; hidden: THREE.Mesh[]; frozen: THREE.Object3D[] } | null>(null);
+  const built = useRef<{ group: THREE.Group; lod: LodInstances; hidden: THREE.Mesh[]; frozen: THREE.Object3D[] } | null>(null);
   useEffect(() => {
     const root = scene.getObjectByName("buildings");
     if (!root) return;
@@ -307,18 +309,11 @@ function Batcher({ version }: { version: unknown }) {
     }
     root.updateMatrixWorld(true);
     const { parts, hidden } = collect(root);
-    const group = new THREE.Group();
-    group.name = "buildings-batched";
-    for (const p of parts.values()) {
-      const mesh = new THREE.InstancedMesh(p.geo, p.mat, p.mats.length);
-      p.mats.forEach((m, i) => mesh.setMatrixAt(i, m));
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
-      mesh.castShadow = p.cast;
-      mesh.receiveShadow = true;
-      mesh.raycast = () => {}; // taps go to the hidden originals
-      group.add(mesh);
-    }
+    const lod = new LodInstances(
+      [...parts.values()].map((p) => ({ geo: p.geo, mat: p.mat, mats: p.mats, cast: p.cast, far: FAR_SHAPE.get(p.geo) })),
+      { name: "buildings-batched" }, // taps go to the hidden originals
+    );
+    const group = lod.group;
     for (const m of hidden) {
       m.visible = false;
       m.userData.batched = true;
@@ -343,17 +338,18 @@ function Batcher({ version }: { version: unknown }) {
     scene.add(group);
     if (old) {
       scene.remove(old.group);
-      for (const c of old.group.children) (c as THREE.InstancedMesh).dispose();
+      old.lod.dispose();
     }
-    built.current = { group, hidden, frozen };
+    built.current = { group, lod, hidden, frozen };
     invalidate();
   }, [scene, invalidate, version]);
+  useLodUpdates(() => built.current?.lod);
   useEffect(
     () => () => {
       const b = built.current;
       if (!b) return;
       scene.remove(b.group);
-      for (const c of b.group.children) (c as THREE.InstancedMesh).dispose();
+      b.lod.dispose();
       thaw(b.hidden);
       thaw(b.frozen);
       for (const m of b.hidden) m.visible = true;
@@ -362,6 +358,22 @@ function Batcher({ version }: { version: unknown }) {
     [scene],
   );
   return null;
+}
+
+/**
+ * Keeps a LodInstances set matched to the camera: called every frame, it only does work when a part of the map changes
+ * how much detail it shows. Kept shadows are redrawn then, since what's drawn changed.
+ */
+export function useLodUpdates(get: () => LodInstances | null | undefined) {
+  const sun = useRef<{ scene: THREE.Scene | null; light: THREE.DirectionalLight | null }>({ scene: null, light: null });
+  const px = useRef(new THREE.Vector2());
+  useFrame(({ camera, gl, scene }) => {
+    const lod = get();
+    if (!lod) return;
+    if (sun.current.scene !== scene || !sun.current.light?.parent) sun.current = { scene, light: findSun(scene) };
+    gl.getDrawingBufferSize(px.current);
+    if (lod.update(camera, px.current.y, sun.current.light) && !gl.shadowMap.autoUpdate) gl.shadowMap.needsUpdate = true;
+  });
 }
 
 /**

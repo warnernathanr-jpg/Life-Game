@@ -5,7 +5,7 @@
 // toward the crown's centre so the whole clump is lit as one soft mass. Conifers are stacked tiers with ragged rims.
 // Leaf detail (darker hollows, sunlit tops, small leaf clusters) is drawn in the shader ("leaf" in building-looks.ts).
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /** "real" (soft leafy crowns + leaf shader), "shape" (clumped faceted crowns only) or "none" (the old balls and cones). */
 export const FOLIAGE: string =
@@ -146,3 +146,31 @@ export function firGreen(seed: number): string {
 export function seedOf(x: number, y: number, z: number, s = 1) {
   return Math.floor(hash(x * 13.1, y * 7.7 + s, z * 5.3) * 1e6);
 }
+
+/** A low-poly stand-in with the same outline as `g`, smoothly lit: a ball for leafy crowns, a cone for conifers. */
+function simpleShape(g: THREE.BufferGeometry, cone: boolean): THREE.BufferGeometry {
+  g.computeBoundingBox();
+  const b = g.boundingBox!;
+  const s = b.getSize(new THREE.Vector3());
+  const c = b.getCenter(new THREE.Vector3());
+  let out: THREE.BufferGeometry = cone ? new THREE.ConeGeometry(0.5, 1, 7, 1, true) : new THREE.IcosahedronGeometry(0.5, 0);
+  out.deleteAttribute("uv");
+  out.deleteAttribute("normal");
+  out = mergeVertices(out);
+  out.scale(s.x, s.y, s.z);
+  out.translate(c.x, c.y, c.z);
+  out.computeVertexNormals();
+  return out;
+}
+
+/** Simpler shapes drawn instead of the full ones far from the camera (lod.ts). */
+export const FAR_SHAPE = new Map<THREE.BufferGeometry, THREE.BufferGeometry>(
+  FOLIAGE_ON
+    ? [
+        [LEAF_CROWN, simpleShape(LEAF_CROWN, false)],
+        [LEAF_TALL, simpleShape(LEAF_TALL, false)],
+        [LEAF_BUSH, simpleShape(LEAF_BUSH, false)],
+        [FIR, simpleShape(FIR, true)],
+      ]
+    : [],
+);
