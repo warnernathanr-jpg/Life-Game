@@ -5,7 +5,7 @@
 // seed), so the same building always looks the same. Nothing here runs at import time (models.tsx imports this file).
 import { useMemo, type ReactNode } from "react";
 import * as THREE from "three";
-import { B, BOX, Cyl, PALETTE, PYRAMID, Roof, Tree, colorsFor, mat, pick } from "./models";
+import { B, BOX, Cyl, GlassDoors, PALETTE, PYRAMID, Roof, Tree, colorsFor, mat, pick } from "./models";
 
 /** A two-sided roof along x (ridge in the middle), w × d, with its eaves at height y. */
 function SlopedRoof({ x, z, y, w, d, c }: { x: number; z: number; y: number; w: number; d: number; c: string }) {
@@ -14,8 +14,8 @@ function SlopedRoof({ x, z, y, w, d, c }: { x: number; z: number; y: number; w: 
   const len = half / Math.cos(tilt);
   return (
     <>
-      <mesh geometry={BOX} material={mat(c)} position={[x, y + (half * Math.tan(tilt)) / 2, z - half / 2]} rotation={[-tilt, 0, 0]} scale={[w, 0.04, len]} castShadow />
-      <mesh geometry={BOX} material={mat(c)} position={[x, y + (half * Math.tan(tilt)) / 2, z + half / 2]} rotation={[tilt, 0, 0]} scale={[w, 0.04, len]} castShadow />
+      <mesh geometry={BOX} material={mat(c, { roof: true })} position={[x, y + (half * Math.tan(tilt)) / 2, z - half / 2]} rotation={[-tilt, 0, 0]} scale={[w, 0.04, len]} castShadow />
+      <mesh geometry={BOX} material={mat(c, { roof: true })} position={[x, y + (half * Math.tan(tilt)) / 2, z + half / 2]} rotation={[tilt, 0, 0]} scale={[w, 0.04, len]} castShadow />
     </>
   );
 }
@@ -39,6 +39,20 @@ function ParkGate({ c, accent }: { c: string; accent: string }) {
       </mesh>
       <B p={[0, 0.72, 0.03]} s={[0.5, 0.12, 0.03]} c="#facc15" />
       <B p={[0, 0.755, 0.047]} s={[0.36, 0.04, 0.005]} c={c} />
+      {/* Ticket booths either side and flags on tall poles. */}
+      {[-0.68, 0.68].map((x) => (
+        <group key={`t${x}`}>
+          <B p={[x, 0, -0.1]} s={[0.2, 0.22, 0.18]} c="#f8fafc" />
+          <B p={[x, 0.09, -0.009]} s={[0.12, 0.07, 0.01]} c="#1e293b" />
+          <B p={[x, 0.22, -0.1]} s={[0.26, 0.03, 0.24]} c={accent} />
+        </group>
+      ))}
+      {[-1.5, -1.05, 1.05, 1.5].map((x, i) => (
+        <group key={`f${x}`}>
+          <Cyl p={[x, 0, 0.02]} r={0.01} h={0.62} c="#e5e7eb" />
+          <B p={[x + 0.06, 0.52, 0.02]} s={[0.12, 0.08, 0.006]} c={i % 2 ? accent : c} />
+        </group>
+      ))}
     </group>
   );
 }
@@ -56,29 +70,155 @@ export function coasterCurve(): THREE.CatmullRomCurve3 {
   );
 }
 
-/** A roller coaster track: one continuous red tube over two hills on white supports, with a station. */
-function Coaster() {
-  const { tube, posts } = useMemo(() => {
+/** A roller coaster: two red rails with cross ties over two hills on white supports, with a covered station. */
+function Coaster({ roof }: { roof: string }) {
+  const { rails, ties, posts } = useMemo(() => {
     const curve = coasterCurve();
-    const tube = new THREE.TubeGeometry(curve, 160, 0.028, 6, true);
-    const posts = Array.from({ length: 26 }, (_, i) => curve.getPointAt(i / 26));
-    return { tube, posts };
+    const up = new THREE.Vector3(0, 1, 0);
+    const side = (u: number) => new THREE.Vector3().crossVectors(curve.getTangentAt(u), up).normalize();
+    const N = 200;
+    const rails = [-1, 1].map((sg) => {
+      const pts = Array.from({ length: N }, (_, i) => curve.getPointAt(i / N).add(side(i / N).multiplyScalar(0.035 * sg)));
+      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), N, 0.012, 5, true);
+    });
+    const ties = Array.from({ length: 70 }, (_, i) => {
+      const u = i / 70;
+      const pt = curve.getPointAt(u);
+      const t = curve.getTangentAt(u);
+      return { pt, yaw: Math.atan2(t.x, t.z), pitch: -Math.asin(Math.max(-1, Math.min(1, t.y))) };
+    });
+    const posts = Array.from({ length: 30 }, (_, i) => curve.getPointAt(i / 30));
+    return { rails, ties, posts };
   }, []);
   return (
     <group>
-      <mesh geometry={tube} castShadow>
-        <meshStandardMaterial color="#dc2626" />
-      </mesh>
+      {rails.map((g, i) => (
+        <mesh key={i} geometry={g} castShadow>
+          <meshStandardMaterial color="#dc2626" />
+        </mesh>
+      ))}
+      {ties.map(({ pt, yaw, pitch }, i) => (
+        <mesh key={`t${i}`} position={[pt.x, pt.y - 0.012, pt.z]} rotation={[pitch, yaw, 0, "YXZ"]} scale={[0.09, 0.01, 0.014]}>
+          <boxGeometry />
+          <meshStandardMaterial color="#7f1d1d" />
+        </mesh>
+      ))}
       {posts.map((pt, i) => (
-        <mesh key={i} position={[pt.x, (pt.y + 0.02) / 2, pt.z]} scale={[0.018, pt.y - 0.02, 0.018]} castShadow>
+        <mesh key={i} position={[pt.x, (pt.y + 0.02) / 2, pt.z]} scale={[0.026, pt.y - 0.03, 0.026]} castShadow>
           <boxGeometry />
           <meshStandardMaterial color="#f1f5f9" />
         </mesh>
       ))}
-      {/* Station platform where the ride starts. */}
-      <B p={[0.75, 0.02, 0.62]} s={[0.6, 0.18, 0.22]} c="#f8fafc" />
-      <B p={[0.75, 0.2, 0.62]} s={[0.66, 0.04, 0.28]} c="#dc2626" />
+      {/* Covered station where the ride starts: a platform under a roof on four posts. */}
+      <B p={[0.75, 0.02, 0.66]} s={[0.62, 0.12, 0.2]} c="#f8fafc" />
+      {[[0.47, 0.5], [1.03, 0.5], [0.47, 0.78], [1.03, 0.78]].map(([x, z]) => (
+        <B key={`p${x},${z}`} p={[x, 0.02, z]} s={[0.025, 0.42, 0.025]} c="#f8fafc" />
+      ))}
+      <B p={[0.75, 0.44, 0.64]} s={[0.66, 0.035, 0.38]} c={roof} />
     </group>
+  );
+}
+
+/** A drop tower: a striped mast with a ring of seats partway up and a lit crown. */
+function DropTower({ accent }: { accent: string }) {
+  return (
+    <group position={[-0.3, 0.02, -1.45]}>
+      <Cyl p={[0, 0, 0]} r={0.17} h={0.05} c="#94a3b8" />
+      <B p={[0, 0.05, 0]} s={[0.09, 1.7, 0.09]} c="#e2e8f0" />
+      {[0.35, 0.75, 1.15, 1.55].map((y) => <B key={y} p={[0, y, 0]} s={[0.095, 0.08, 0.095]} c={accent} />)}
+      <Cyl p={[0, 0.82, 0]} r={0.16} h={0.06} c="#facc15" />
+      {Array.from({ length: 8 }, (_, i) => {
+        const a = (i / 8) * Math.PI * 2;
+        return <B key={i} p={[Math.cos(a) * 0.15, 0.76, Math.sin(a) * 0.15]} s={[0.05, 0.06, 0.05]} c={i % 2 ? "#2563eb" : "#dc2626"} />;
+      })}
+      <Cyl p={[0, 1.75, 0]} r={0.1} h={0.05} c={accent} />
+      <Cyl p={[0, 1.8, 0]} r={0.02} h={0.12} c="#e5e7eb" />
+    </group>
+  );
+}
+
+/** Spinning teacups: a round platform with five big cups around a teapot. */
+function Teacups({ colors }: { colors: string[] }) {
+  return (
+    <group position={[-1.25, 0.02, -0.05]}>
+      <Cyl p={[0, 0, 0]} r={0.4} h={0.03} c="#f8fafc" />
+      <Cyl p={[0, 0.03, 0]} r={0.36} h={0.006} c="#fda4af" />
+      {colors.map((c, i) => {
+        const a = (i / colors.length) * Math.PI * 2 + 0.4;
+        const x = Math.cos(a) * 0.23, z = Math.sin(a) * 0.23;
+        return (
+          <group key={i} position={[x, 0.03, z]}>
+            <Cyl p={[0, 0, 0]} r={0.075} h={0.08} c={c} />
+            <Cyl p={[0, 0.079, 0]} r={0.06} h={0.003} c="#7c2d12" />
+          </group>
+        );
+      })}
+      <mesh position={[0, 0.1, 0]} scale={[0.09, 0.08, 0.09]} castShadow>
+        <sphereGeometry args={[1, 12, 8]} />
+        <meshStandardMaterial color="#f8fafc" />
+      </mesh>
+    </group>
+  );
+}
+
+/** The plaza fountain: a stone basin with water and a two-tier column. */
+function Fountain() {
+  return (
+    // Sits on top of the paving (0.028) and the promenade (0.03): the brick circle rises clear of both, so no layer flickers.
+    <group position={[-0.25, 0.03, -0.15]}>
+      <Cyl p={[0, 0, 0]} r={0.55} h={0.006} c="#b9876a" />
+      <Cyl p={[0, 0, 0]} r={0.26} h={0.07} c="#d6d3d1" />
+      <Cyl p={[0, 0.02, 0]} r={0.23} h={0.055} c="#60a5fa" />
+      <Cyl p={[0, 0.07, 0]} r={0.04} h={0.12} c="#d6d3d1" />
+      <Cyl p={[0, 0.19, 0]} r={0.1} h={0.03} c="#d6d3d1" />
+      <Cyl p={[0, 0.205, 0]} r={0.085} h={0.02} c="#93c5fd" />
+      <Cyl p={[0, 0.22, 0]} r={0.02} h={0.08} c="#d6d3d1" />
+    </group>
+  );
+}
+
+/** A striped game tent with a counter and prizes. */
+function GameTent({ position, c }: { position: [number, number, number]; c: string }) {
+  return (
+    <group position={position}>
+      <B p={[0, 0, 0]} s={[0.26, 0.16, 0.22]} c="#f8fafc" />
+      <B p={[0, 0.08, 0.111]} s={[0.2, 0.05, 0.01]} c="#1e293b" />
+      {Array.from({ length: 8 }, (_, i) => (
+        <mesh key={i} position={[0, 0.25, 0]} rotation-y={(i / 8) * Math.PI * 2} castShadow>
+          <coneGeometry args={[0.2, 0.16, 2, 1, true, 0, Math.PI / 4]} />
+          <meshStandardMaterial color={i % 2 ? "#f8fafc" : c} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+      <Cyl p={[0, 0.33, 0]} r={0.008} h={0.07} c="#e5e7eb" />
+      <B p={[0.025, 0.38, 0]} s={[0.05, 0.03, 0.004]} c={c} />
+    </group>
+  );
+}
+
+/** An old-fashioned lamp post. */
+function ParkLamp({ p }: { p: [number, number, number] }) {
+  return (
+    <group position={p}>
+      <Cyl p={[0, 0, 0]} r={0.01} h={0.3} c="#1f2937" />
+      <mesh position={[0, 0.32, 0]}>
+        <sphereGeometry args={[0.028, 8, 6]} />
+        <meshStandardMaterial color="#fef3c7" emissive="#fde68a" emissiveIntensity={0.4} />
+      </mesh>
+    </group>
+  );
+}
+
+/** A clipped hedge round the park, open at the entrance. */
+function ParkHedge() {
+  const c = "#3f6b2a";
+  return (
+    <>
+      <B p={[0, 0.02, -1.9]} s={[3.84, 0.12, 0.08]} c={c} />
+      <B p={[-1.9, 0.02, 0]} s={[0.08, 0.12, 3.84]} c={c} />
+      <B p={[1.9, 0.02, 0]} s={[0.08, 0.12, 3.84]} c={c} />
+      <B p={[-1.2, 0.02, 1.9]} s={[1.4, 0.12, 0.08]} c={c} />
+      <B p={[1.2, 0.02, 1.9]} s={[1.4, 0.12, 0.08]} c={c} />
+    </>
   );
 }
 
@@ -204,6 +344,27 @@ function clockFaces(y: number, half: number, r: number, pin = "#b45309"): ReactN
   ));
 }
 
+/** The six-stripe Pride flag colors, top to bottom. */
+const PRIDE = ["#e40303", "#ff8c00", "#ffed00", "#008026", "#004dff", "#750787"];
+
+/** A Pride flag on a pole: the pole stands at (x, z) on the ground at y, and the flag flies toward +x, facing +z. */
+function PrideFlag({ x, z, y = 0, h = 0.85, w = 0.3 }: { x: number; z: number; y?: number; h?: number; w?: number }) {
+  const stripe = 0.026;
+  return (
+    <>
+      <Cyl p={[x, y, z]} r={0.05} h={0.02} c="#a8a29e" />
+      <Cyl p={[x, y, z]} r={0.011} h={h} c="#e5e7eb" />
+      <mesh position={[x, y + h + 0.012, z]} castShadow>
+        <sphereGeometry args={[0.018, 8, 6]} />
+        <meshStandardMaterial color="#facc15" />
+      </mesh>
+      {PRIDE.map((c, i) => (
+        <B key={c} p={[x + 0.012 + w / 2, y + h - 0.02 - (i + 1) * stripe, z]} s={[w, stripe, 0.008]} c={c} />
+      ))}
+    </>
+  );
+}
+
 /** A flat sign above a door. */
 function sign(y: number, z: number, w: number, c: string) {
   return <B p={[0, y, z]} s={[w, 0.08, 0.03]} c={c} />;
@@ -257,35 +418,38 @@ const MODELS: Record<string, Maker> = {
   ),
   luxury: (p) => (
     <>
-      <Plot w={2} d={2} />
       {/* Two-storey main house toward the front, with a garage wing; the back yard has the pool. */}
       <B p={[-0.25, 0, 0]} s={[1.0, 0.55, 0.7]} c={p.wall} />
       <B p={[0.5, 0, -0.05]} s={[0.5, 0.36, 0.6]} c={p.trim} />
       <B p={[-0.25, 0.55, 0]} s={[1.06, 0.05, 0.76]} c={p.roof} />
       <B p={[0.5, 0.36, -0.05]} s={[0.56, 0.05, 0.66]} c={p.roof} />
-      {/* Front: door with a little porch roof, windows on both floors, garage door. */}
-      <B p={[-0.45, 0, 0.351]} s={[0.14, 0.27, 0.02]} c={p.door} />
-      <B p={[-0.45, 0.29, 0.39]} s={[0.24, 0.025, 0.1]} c={p.roof} />
-      {[-0.65, -0.2, 0.05].map((x) => (
-        <B key={`g${x}`} p={[x, 0.1, 0.351]} s={[0.16, 0.14, 0.02]} c={WIN} />
+      {/* Front: door in the middle under a porch roof, windows evenly spaced on both floors, a framed garage door. */}
+      <B p={[-0.25, 0, 0.351]} s={[0.13, 0.25, 0.02]} c={p.door} />
+      <B p={[-0.25, 0.28, 0.4]} s={[0.24, 0.025, 0.1]} c={p.roof} />
+      {[-0.62, -0.44, -0.06, 0.12].map((x) => (
+        <B key={`g${x}`} p={[x, 0.09, 0.351]} s={[0.13, 0.14, 0.02]} c={WIN} />
       ))}
-      {[-0.65, -0.45, -0.2, 0.05].map((x) => (
-        <B key={`u${x}`} p={[x, 0.36, 0.351]} s={[0.14, 0.12, 0.02]} c={WIN} />
+      {[-0.62, -0.44, -0.25, -0.06, 0.12].map((x) => (
+        <B key={`u${x}`} p={[x, 0.35, 0.351]} s={[0.12, 0.13, 0.02]} c={WIN} />
       ))}
-      <B p={[0.5, 0, 0.251]} s={[0.36, 0.26, 0.02]} c="#e5e7eb" />
+      <B p={[0.5, 0, 0.252]} s={[0.36, 0.25, 0.008]} c="#f5f5f4" />
+      <B p={[0.5, 0.008, 0.256]} s={[0.32, 0.225, 0.006]} c="#e7e5e4" />
+      {[0.06, 0.115, 0.17].map((y) => (
+        <B key={`gd${y}`} p={[0.5, y, 0.26]} s={[0.32, 0.004, 0.003]} c="#a8a29e" />
+      ))}
       {/* Side and back windows. */}
       {[-0.15, 0.15].map((z) => (
-        <B key={`s${z}`} p={[-0.751, 0.32, z]} s={[0.02, 0.12, 0.14]} c={WIN} />
+        <B key={`s${z}`} p={[-0.751, 0.35, z]} s={[0.02, 0.13, 0.12]} c={WIN} />
       ))}
       {[-0.55, -0.25, 0.05].map((x) => (
-        <B key={`b${x}`} p={[x, 0.32, -0.351]} s={[0.14, 0.12, 0.02]} c={WIN} />
+        <B key={`b${x}`} p={[x, 0.35, -0.351]} s={[0.12, 0.13, 0.02]} c={WIN} />
       ))}
       <B p={[-0.25, 0, -0.38]} s={[0.3, 0.012, 0.06]} c="#d6d3d1" />
       {/* Back yard: pool with a paved surround and two loungers. */}
-      <B p={[0.3, 0.02, -0.72]} s={[0.86, 0.012, 0.42]} c="#e7e5e4" />
-      <B p={[0.3, 0.03, -0.72]} s={[0.66, 0.01, 0.28]} c="#38bdf8" />
+      <B p={[0.3, 0, -0.72]} s={[0.86, 0.012, 0.42]} c="#e7e5e4" />
+      <B p={[0.3, 0.008, -0.72]} s={[0.66, 0.01, 0.28]} c="#38bdf8" />
       {[0.82, 0.92].map((x) => (
-        <B key={`l${x}`} p={[x - 0.1, 0.032, -0.72]} s={[0.06, 0.02, 0.18]} c="#f8fafc" />
+        <B key={`l${x}`} p={[x - 0.1, 0.012, -0.72]} s={[0.06, 0.02, 0.18]} c="#f8fafc" />
       ))}
       <Tree p={[-0.75, 0, -0.72]} s={1.0} crown="#16a34a" />
       <Tree p={[-0.4, 0, -0.82]} s={0.8} crown="#22c55e" />
@@ -413,6 +577,9 @@ const MODELS: Record<string, Maker> = {
       <B p={[-0.9, 0, 0.611]} s={[0.5, 0.4, 0.02]} c={WIN} />
       <B p={[0.9, 0, 0.611]} s={[0.5, 0.4, 0.02]} c={WIN} />
       <B p={[0, 0.55, 0.64]} s={[1.1, 0.16, 0.04]} c={p.accent} />
+      {/* Entrance: glass doors in the middle of the shop front under a canopy. */}
+      <GlassDoors z={0.622} y={0} w={0.36} h={0.27} />
+      <B p={[0, 0.31, 0.72]} s={[0.6, 0.025, 0.2]} c={DARK} />
     </>
   ),
 
@@ -492,6 +659,29 @@ const MODELS: Record<string, Maker> = {
       {Array.from({ length: 6 }, (_, i) => (
         <Cyl key={i} p={[-0.5 + i * 0.2, 0.1, 0.2]} r={0.04} h={0.6} c="#fafaf9" />
       ))}
+      {/* Doors and windows behind the columns, windows on the sides and back, a step up to the platform. */}
+      <B p={[0, 0.1, 0.151]} s={[0.14, 0.32, 0.02]} c="#713f12" />
+      <B p={[0, 0.44, 0.151]} s={[0.12, 0.14, 0.02]} c={WIN} />
+      {[-0.4, -0.2, 0.2, 0.4].map((x) => (
+        <group key={`f${x}`}>
+          <B p={[x, 0.18, 0.151]} s={[0.1, 0.16, 0.02]} c={WIN} />
+          <B p={[x, 0.44, 0.151]} s={[0.1, 0.14, 0.02]} c={WIN} />
+        </group>
+      ))}
+      {[-0.5, -0.25, 0].map((z) => (
+        <group key={`s${z}`}>
+          {[-1, 1].map((sg) => (
+            <group key={sg}>
+              <B p={[sg * 0.651, 0.18, z]} s={[0.02, 0.16, 0.1]} c={WIN} />
+              <B p={[sg * 0.651, 0.44, z]} s={[0.02, 0.14, 0.1]} c={WIN} />
+            </group>
+          ))}
+        </group>
+      ))}
+      {[-0.45, -0.15, 0.15, 0.45].map((x) => (
+        <B key={`b${x}`} p={[x, 0.3, -0.651]} s={[0.1, 0.16, 0.02]} c={WIN} />
+      ))}
+      <B p={[0, 0.02, 0.38]} s={[0.5, 0.04, 0.08]} c="#e7e5e4" />
       {/* Roof over the hall (back at -0.65) and the portico columns (front at about 0.24), centred between them. */}
       <Roof p={[0, 0.72, -0.2]} s={[1.4, 0.22, 1.0]} c={p.roof} />
       <B p={[0, 0.72, -0.25]} s={[0.36, 0.7, 0.36]} c="#f5f5f4" />
@@ -613,6 +803,51 @@ const MODELS: Record<string, Maker> = {
       <Roof p={[0, 0.5, 0.0]} s={[1.7, 0.18, 0.84]} c={p.roof} />
       <B p={[0, 0.02, 0.201]} s={[0.16, 0.26, 0.02]} c={p.door} />
       <B p={[0, 0, 0.4]} s={[0.5, 0.04, 0.16]} c="#e7e5e4" />
+    </>
+  ),
+
+  // LGBT Advocacy Center (2x1): a two-story center with a rainbow band across its front, a Pride flag out front and a
+  // small garden with benches.
+  advocacy_center: (p) => (
+    <>
+      <B p={[0, 0, 0]} s={[1.92, 0.012, 0.96]} c={CONCRETE} />
+      <B p={[0.68, 0.012, -0.12]} s={[0.56, 0.008, 0.6]} c="#9ccf86" />
+      {/* Building: front face at z = 0.16. */}
+      <B p={[-0.28, 0, -0.12]} s={[1.3, 0.62, 0.56]} c={p.wall} />
+      <B p={[-0.28, 0.62, -0.12]} s={[1.36, 0.05, 0.62]} c={p.roof} />
+      <B p={[-0.28, 0.67, -0.12]} s={[0.5, 0.1, 0.3]} c={p.trim} />
+      {/* Rainbow band between the floors. */}
+      {PRIDE.map((c, i) => (
+        <B key={c} p={[-0.28, 0.43 - i * 0.022, 0.166]} s={[1.3, 0.022, 0.012]} c={c} />
+      ))}
+      {/* Ground floor: windows either side of the door, a canopy and steps. Upper floor: a row of windows. */}
+      {[-0.78, -0.58, 0.02, 0.22].map((x) => (
+        <B key={x} p={[x, 0.1, 0.165]} s={[0.12, 0.14, 0.02]} c={WIN} />
+      ))}
+      <B p={[-0.28, 0, 0.17]} s={[0.18, 0.26, 0.02]} c={p.door} />
+      <B p={[-0.28, 0.27, 0.22]} s={[0.3, 0.025, 0.12]} c={p.accent} />
+      <B p={[-0.28, 0, 0.22]} s={[0.28, 0.03, 0.1]} c="#d6d3d1" />
+      <group position={[-0.28, 0, 0]}>
+        {windows(5, 1.1, 0.48, 0.165, 0.1)}
+        {windows(5, 1.1, 0.48, -0.411, 0.1)}
+        {windows(5, 1.1, 0.14, -0.411, 0.1)}
+      </group>
+      {sideWindows(2, 0.4, 0.48, -0.941, -0.12)}
+      {sideWindows(2, 0.4, 0.48, 0.381, -0.12)}
+      {sideWindows(2, 0.4, 0.12, -0.941, -0.12)}
+      {/* Pride flag on its pole by the entrance. */}
+      <PrideFlag x={0.5} z={0.3} y={0.012} />
+      {/* Garden: benches facing the path, planters and a tree. */}
+      {[0.58, 0.84].map((x) => (
+        <B key={x} p={[x, 0.02, 0.05]} s={[0.18, 0.05, 0.06]} c="#92400e" />
+      ))}
+      {[0.48, 0.94].map((x, i) => (
+        <group key={x}>
+          <B p={[x, 0.012, -0.32]} s={[0.1, 0.06, 0.1]} c="#a8a29e" />
+          <Cyl p={[x, 0.07, -0.32]} r={0.04} h={0.04} c={PRIDE[i * 3 + 1]} />
+        </group>
+      ))}
+      <Tree p={[0.72, 0.012, -0.3]} s={0.75} />
     </>
   ),
 
@@ -810,18 +1045,36 @@ const MODELS: Record<string, Maker> = {
   ),
   amusement_park: (p) => (
     <>
-      {/* 4x4 amusement park: a paved plaza, an arched entrance on the road side, the Ferris wheel, a roller
-          coaster on white supports, a carousel and a snack stand. */}
-      <B p={[0, 0, 0]} s={[3.94, 0.02, 3.94]} c="#86efac" />
-      <B p={[-0.2, 0.02, 0.5]} s={[3.2, 0.012, 2.6]} c="#e7dcc8" />
-      <B p={[0, 0.02, 1.55]} s={[0.7, 0.012, 0.9]} c="#e7dcc8" />
+      {/* 4x4 amusement park behind a hedge: an entrance with ticket booths and flags on the road side, a promenade to a
+          fountain plaza, the Ferris wheel (park-rides.tsx), a roller coaster with a covered station, a drop tower,
+          spinning teacups, a carousel, game tents, a snack stand, lamps, benches and trees. */}
+      <B p={[0, 0, 0]} s={[3.94, 0.02, 3.94]} c="#7fb069" />
+      <B p={[0, 0.02, -0.1]} s={[3.5, 0.008, 3.3]} c="#ddd2ba" />
+      <B p={[0, 0.02, 1.7]} s={[0.84, 0.01, 0.5]} c="#c9b38f" />
+      <B p={[0, 0.02, 0.98]} s={[0.5, 0.01, 1.16]} c="#c9b38f" />
+      <ParkHedge />
       <ParkGate c={p.roof} accent={p.accent} />
+      <Fountain />
       {/* The Ferris wheel and the coaster train move (park-rides.tsx). */}
-      <Coaster />
+      <Coaster roof={p.roof} />
+      <DropTower accent={p.accent} />
+      <Teacups colors={[p.accent, p.awning, p.roof, "#facc15", "#38bdf8"]} />
       <Carousel roof={p.roof} trim={p.awning} />
-      <SnackStand position={[0.95, 0.02, 1.25]} stripe={p.accent} />
-      {[[-1.75, -0.2], [-1.75, 0.6], [1.75, 0.9], [-0.2, -1.75]].map(([x, z], i) => (
-        <Tree key={i} p={[x, 0, z]} s={0.85} crown={i % 2 ? "#16a34a" : "#22c55e"} />
+      <GameTent position={[-0.42, 0.02, 1.3]} c={p.accent} />
+      <GameTent position={[0.42, 0.02, 1.3]} c={p.awning} />
+      <SnackStand position={[0.98, 0.02, 1.3]} stripe={p.accent} />
+      {[[-0.3, 1.0], [0.3, 1.0], [-0.3, 0.45], [0.3, 0.45]].map(([x, z]) => (
+        <ParkLamp key={`l${x},${z}`} p={[x, 0.02, z]} />
+      ))}
+      {[[-0.75, -0.15, 0], [-0.25, -0.8, Math.PI / 2]].map(([x, z, r]) => (
+        <group key={`b${x}`} position={[x, 0.02, z]} rotation-y={r}>
+          <B p={[0, 0.035, 0]} s={[0.04, 0.012, 0.18]} c="#92400e" />
+          <B p={[-0.018, 0.047, 0]} s={[0.008, 0.04, 0.18]} c="#92400e" />
+          {[-0.07, 0.07].map((zz) => <B key={zz} p={[0, 0, zz]} s={[0.035, 0.035, 0.012]} c="#334155" />)}
+        </group>
+      ))}
+      {[[-1.72, 1.7], [1.72, 1.7], [-1.72, -1.72], [1.72, -1.72], [-1.75, 0.4], [1.78, -0.1], [0.9, -1.78]].map(([x, z], i) => (
+        <Tree key={i} p={[x, 0, z]} s={0.8 + (i % 3) * 0.1} crown={i % 2 ? "#16a34a" : "#22c55e"} />
       ))}
     </>
   ),
@@ -1069,7 +1322,7 @@ export const CATALOG_HEIGHT: Record<string, number> = {
   small_factory: 0.8, warehouse: 0.6, distribution: 0.8,
   police: 0.55, hospital: 1.6, city_hall: 1.9,
   school: 0.7, high_school: 0.7, university: 2.0, library: 0.7,
-  community: 0.75, pool: 0.3, gym: 0.6, museum: 0.8, golf: 0.6, stadium: 1.8, zoo: 0.6,
+  advocacy_center: 0.95, community: 0.75, pool: 0.3, gym: 0.6, museum: 0.8, golf: 0.6, stadium: 1.8, zoo: 0.6,
   soccer_field: 0.4, beach: 0.5, amusement_park: 1.6,
   welcome_arch: 0.8, clock_tower: 1.95, fountain: 0.75, founders_statue: 1.2, observation_tower: 3.9, crystal_spire: 3.5,
   gas_station: 0.6, bus_station: 0.45, parking: 0.6, airport: 1.3, monument: 1.6,

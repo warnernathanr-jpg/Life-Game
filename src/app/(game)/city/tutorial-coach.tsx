@@ -2,7 +2,8 @@
 
 // Getting started in the full-screen city: a small bubble under the top bar with the next step and how to do it.
 import { Gift, Lightbulb, Sparkles, X } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { track, trackOnce } from "@/lib/analytics";
 import { claimReward, hideTutorial } from "../actions";
 import { TUTORIAL_REWARD, TUTORIAL_STEPS, currentStep, type TutorialState } from "@/lib/tutorial";
 
@@ -14,8 +15,12 @@ export function TutorialCoach({ state, onReward, compact = false }: { state: Tut
   const [pending, start] = useTransition();
   const [gone, setGone] = useState(false);
   const [askSkip, setAskSkip] = useState(false);
-  if (gone) return null;
   const next = currentStep(state);
+  const stepId = next?.id ?? "claim";
+  useEffect(() => {
+    if (!gone) trackOnce(`coach:${stepId}`, "tutorial_shown", { step: stepId, where: "city" });
+  }, [stepId, gone]);
+  if (gone) return null;
   const n = next ? TUTORIAL_STEPS.indexOf(next) + 1 : TUTORIAL_STEPS.length;
   if (compact) {
     return (
@@ -39,7 +44,7 @@ export function TutorialCoach({ state, onReward, compact = false }: { state: Tut
             onClick={() =>
               start(async () => {
                 setGone(true);
-                await hideTutorial();
+                await hideTutorial(stepId);
               })
             }
           >
@@ -64,7 +69,13 @@ export function TutorialCoach({ state, onReward, compact = false }: { state: Tut
                 {next.where === "tasks" ? "Tasks come first: they earn the coins you build with. Add one and check it off, then come back here." : next.hint?.(state) ?? next.how}
               </p>
               {next.where === "tasks" && (
-                <a href={next.id === "task" ? "/tasks#add-task" : "/tasks#todo-h"} className="btn-primary mt-2 min-h-9 px-3 py-1 text-sm">Go to Tasks</a>
+                <a
+                  href={next.id === "task" ? "/city" : "/tasks#todo-h"}
+                  onClick={() => track("tutorial_cta", { step: next.id, action: "go_tasks", where: "city" })}
+                  className="btn-primary mt-2 min-h-9 px-3 py-1 text-sm"
+                >
+                  {next.id === "task" ? "Pick a task" : "Go to Tasks"}
+                </a>
               )}
             </>
           ) : (

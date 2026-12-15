@@ -74,12 +74,13 @@ describe("cityStats", () => {
   });
   it("adds population, jobs and happiness from road-connected buildings", () => {
     const s = cityStats([...street, at("cottage", 0, 1), at("cottage", 1, 1), at("shop", 2, 1), at("park", 3, 1)], types);
-    expect(s).toMatchObject({ population: 8, jobs: 4, employed: 4, unemployed: 4, roads: 10, buildings: 4, unconnected: 0 });
-    // 40 + services 13 (park 5 for 8 people: 30 × (1 − e^(−5/8.4))) + shop 1 − unemployment (4 of 8 → 10)
-    // − shop short of goods (no industry, 4 shop jobs: 15 × 4/12 = 5) = 39
-    expect(s.happiness).toBe(39);
+    // 8 residents, 5 of working age (60%), 4 jobs.
+    expect(s).toMatchObject({ population: 8, workers: 5, jobs: 4, employed: 4, unemployed: 1, roads: 10, buildings: 4, unconnected: 0 });
+    // 40 + services 13 (park 5 for 8 people: 30 × (1 − e^(−5/8.4))) + shop 1 − unemployment (1 of 5 workers → 4)
+    // − shop short of goods (no industry, 4 shop jobs: 15 × 4/12 = 5) = 45
+    expect(s.happiness).toBe(45);
     expect(s.noGoods.size).toBe(1);
-    expect(s.factors.find((f) => f.key === "unemployment")?.tip).toMatch(/4 residents can't find work/);
+    expect(s.factors.find((f) => f.key === "unemployment")?.tip).toMatch(/1 resident can't find work/);
   });
   it("shops need goods from industry; too much industry has nobody to sell to", () => {
     const short = cityStats([...street, at("grocery", 0, 1), at("cottage", 2, 1), at("cottage", 3, 1), at("cottage", 4, 1)], types);
@@ -94,8 +95,9 @@ describe("cityStats", () => {
     expect(none.factors.find((f) => f.key === "educated")?.value).toBe(-12);
     expect(none.jobs).toBe(30 - 18); // 60% of the office's 30 jobs stay empty
     expect(none.understaffed.size).toBe(1);
-    const uni = cityStats([...street, at("apartments", 0, 1), at("office", 2, 1), at("university", 1, 1)], types);
-    expect(uni.factors.some((f) => f.key === "educated")).toBe(false); // 40 × 75% = 30 graduates for 18 + 7 skilled jobs
+    const uni = cityStats([...street, at("apartments", 0, 1), at("apartments", 6, 1), at("office", 2, 1), at("university", 1, 1)], types);
+    // 80 residents, 48 of working age, 75% of them graduates = 36 for 18 + 7 skilled jobs
+    expect(uni.factors.some((f) => f.key === "educated")).toBe(false);
     expect(uni.jobs).toBe(40);
   });
   it("children need school places", () => {
@@ -113,10 +115,10 @@ describe("cityStats", () => {
     const shop = at("shop", 0, 1);
     const factory = at("factory", 2, 1);
     const s = cityStats([...street, at("cottage", 6, 1), shop, factory], types);
-    expect(s.staffing).toBeCloseTo(4 / 34);
+    expect(s.staffing).toBeCloseTo(2 / 34); // 4 residents, 2 of working age
     expect([...s.understaffed].sort()).toEqual([factory.id, shop.id].sort());
-    expect(s.factors.find((f) => f.key === "workers")?.tip).toMatch(/only 12% staffed/);
-    const full = cityStats([...street, at("cottage", 0, 1), at("shop", 1, 1)], types);
+    expect(s.factors.find((f) => f.key === "workers")?.tip).toMatch(/only 6% staffed/);
+    const full = cityStats([...street, at("cottage", 0, 1), at("cottage", 2, 1), at("shop", 1, 1)], types); // 5 workers, 4 jobs
     expect(full.understaffed.size).toBe(0);
   });
   it("nature helps, but only up to the cap", () => {
@@ -135,9 +137,9 @@ describe("cityStats", () => {
     expect(b.tip).toMatch(/Health points are lowest/);
   });
   it("health averages happiness, jobs, roads and services", () => {
-    const s = cityStats([...street, at("cottage", 0, 1), at("shop", 1, 1), at("park", 2, 1)], types);
-    // happiness 51 (56 − 5 for the shop short of goods), jobs 4/4 → 100, roads 100, services 5 / (4/2) → 100
-    expect(s.health).toBe(Math.round((51 + 100 + 100 + 100) / 4));
+    const s = cityStats([...street, at("cottage", 0, 1), at("cottage", 3, 1), at("shop", 1, 1), at("park", 2, 1)], types);
+    // happiness 45 (as above), jobs 4 for 5 workers → 80, roads 100, services 5 / (8/2) → 100
+    expect(s.health).toBe(Math.round((45 + 80 + 100 + 100) / 4));
     expect(s.healthLabel).toBe("Thriving");
   });
 });

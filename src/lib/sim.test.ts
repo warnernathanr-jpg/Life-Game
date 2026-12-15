@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Lot } from "./roads";
-import { citizensFrom, clockText, decide, MAX_CITIZENS, placesFrom, roadPath, travelMode, type Place } from "./sim";
+import { citizensFrom, clockText, decide, MAX_CITIZENS, placesFrom, residentsOf, roadPath, travelMode, type Place } from "./sim";
 
 const types = [
   { id: "road", name: "Road", category: "road" as const, population: 0, jobs: 0 },
@@ -45,6 +45,32 @@ describe("city simulation", () => {
     expect(citizensFrom(placesFrom(many, types)).length).toBeLessThanOrEqual(MAX_CITIZENS);
   });
 
+  it("lists a home's full population, matching the simulated residents", () => {
+    const tower = placesFrom([{ id: "tower", type_id: "tower", x: 0, y: 0, w: 2, h: 2 }], [
+      ...types,
+      { id: "tower", name: "High-Rise", category: "residential" as const, population: 120, jobs: 0 },
+    ])[0];
+    const all = residentsOf(tower);
+    expect(all).toHaveLength(120);
+    const walking = citizensFrom(placesFrom(lots, types)).filter((c) => c.homeId === "home-a");
+    for (const c of walking) {
+      const r = residentsOf(byId.get("home-a")!).find((x) => x.id === c.id)!;
+      expect([r.name, r.age]).toEqual([c.name, c.age]);
+    }
+  });
+
+  it("doesn't leave big apartments empty when many small homes come first (player report)", () => {
+    // Like a live city: 88 small homes in the north, six 120-person high-rises at the bottom of the map.
+    const t = [...types, { id: "highrise", name: "High-Rise", category: "residential" as const, population: 120, jobs: 0 }];
+    const city: Lot[] = [
+      ...Array.from({ length: 88 }, (_, i) => ({ id: `c${i}`, type_id: "cottage", x: i % 20, y: Math.floor(i / 20), w: 1, h: 1 })),
+      ...Array.from({ length: 6 }, (_, i) => ({ id: `t${i}`, type_id: "highrise", x: i * 3, y: 30, w: 2, h: 2 })),
+    ];
+    const people = citizensFrom(placesFrom(city, t));
+    expect(people.length).toBe(MAX_CITIZENS);
+    for (let i = 0; i < 6; i++) expect(people.filter((c) => c.homeId === `t${i}`).length).toBeGreaterThanOrEqual(8);
+  });
+
   it("routes along roads only", () => {
     const roads = new Set(lots.filter((l) => l.type_id === "road").map((l) => `${l.x},${l.y}`));
     expect(roadPath(roads, { x: 0, y: 3 }, { x: 8, y: 3 })).toHaveLength(9);
@@ -70,5 +96,22 @@ describe("city simulation", () => {
     expect(travelMode(12, "school", 10)).toBe("walk");
     expect(clockText(7 * 60 + 5)).toBe("7:05 AM");
     expect(clockText(24 * 60 + 13 * 60)).toBe("1:00 PM");
+  });
+});
+
+describe("jobs by road", () => {
+  it("only gives jobs and school places on the same joined stretch of road", () => {
+    const split: Lot[] = [
+      ...Array.from({ length: 4 }, (_, x) => road(x, 3)),
+      ...Array.from({ length: 4 }, (_, x) => road(x + 6, 3)),
+      { id: "home-w", type_id: "cottage", x: 0, y: 2, w: 1, h: 1 },
+      { id: "shop-e", type_id: "shop", x: 7, y: 2, w: 1, h: 1 },
+      { id: "school-e", type_id: "school", x: 8, y: 2, w: 1, h: 1 },
+      { id: "home-e", type_id: "cottage", x: 9, y: 2, w: 1, h: 1 },
+    ];
+    const ps = placesFrom(split, types);
+    const people = citizensFrom(ps);
+    expect(people.filter((c) => c.homeId === "home-w" && (c.workId || c.schoolId))).toHaveLength(0);
+    expect(people.some((c) => c.homeId === "home-e" && c.workId)).toBe(true);
   });
 });

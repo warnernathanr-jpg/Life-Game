@@ -6,6 +6,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { gameError } from "@/lib/errors";
+import { track } from "@/lib/track";
+import { STARTER_TASKS } from "@/lib/tutorial";
 
 export type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -87,25 +89,60 @@ export async function addTask(prev: AddTaskState, formData: FormData): Promise<A
     due: formData.get("due") || undefined,
     slots: formData.getAll("times_of_day").map(String),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message, added: prev.added };
+  if (!parsed.success) {
+    const { supabase } = await requireUser();
+    track(supabase, "task_add_error", { error: parsed.error.issues[0].message.slice(0, 80) });
+    return { error: parsed.error.issues[0].message, added: prev.added };
+  }
   const { supabase } = await requireUser();
   const { error } = await supabase.from("tasks").insert(parsed.data);
   if (error) {
     console.error("addTask", error);
+    track(supabase, "task_add_error", { error: "save_failed" });
     return { error: "Couldn't save the task. Please try again.", added: prev.added };
   }
+  track(supabase, "task_added", { repeat: parsed.data.repeat, difficulty: parsed.data.difficulty, area: parsed.data.area, from: "form" });
   refresh();
   return { added: (prev.added ?? 0) + 1 };
+}
+
+/** Getting started: add one of the suggested first tasks in one tap (a small daily habit, easy tier). */
+export async function addStarterTask(key: string): Promise<ActionResult<{ id: string }>> {
+  const starter = STARTER_TASKS.find((t) => t.key === key);
+  if (!starter) return { ok: false, error: gameError(null) };
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase
+    .from("tasks")
+    .insert({ title: starter.title, area: starter.area, icon: starter.icon, difficulty: "easy", repeat: "daily" })
+    .select("id")
+    .single();
+  if (error || !data) {
+    console.error("addStarterTask", error);
+    track(supabase, "task_add_error", { error: "starter_save_failed" });
+    return { ok: false, error: "Couldn't save the task. Please try again." };
+  }
+  track(supabase, "starter_task_added", { key });
+  track(supabase, "task_added", { repeat: "daily", difficulty: "easy", area: starter.area, from: "starter" });
+  refresh();
+  return { ok: true, id: data.id };
 }
 
 const TIMES = ["morning", "afternoon", "night"] as const;
 const isTime = (v: unknown): v is (typeof TIMES)[number] => (TIMES as readonly unknown[]).includes(v);
 
-export async function completeTask(taskId: string, slot?: "morning" | "afternoon" | "night"): Promise<ActionResult<{ coins: number; balance: number }>> {
+export async function completeTask(
+  taskId: string,
+  slot?: "morning" | "afternoon" | "night",
+  from?: "tasks" | "guide",
+): Promise<ActionResult<{ coins: number; balance: number }>> {
   if (!uuid.safeParse(taskId).success || (slot !== undefined && !isTime(slot))) return { ok: false, error: gameError(null) };
   const { supabase } = await requireUser();
   const { data, error } = await supabase.rpc("complete_task", slot ? { p_task_id: taskId, p_slot: slot } : { p_task_id: taskId }).single();
-  if (error || !data) return { ok: false, error: gameError(error) };
+  if (error || !data) {
+    track(supabase, "task_complete_error", { error: (error?.message ?? "unknown").slice(0, 60) });
+    return { ok: false, error: gameError(error) };
+  }
+  track(supabase, "task_completed", { coins: Number(data.coins), from: from === "guide" ? "guide" : "tasks" });
   refresh();
   return { ok: true, coins: Number(data.coins), balance: Number(data.balance) };
 }
@@ -141,7 +178,11 @@ export async function buyBuilding(typeId: string, x: number, y: number, rotated 
   }
   const { supabase } = await requireUser();
   const { data, error } = await supabase.rpc("buy_building", { p_type_id: typeId, p_x: x, p_y: y, p_rotated: rotated === true }).single();
-  if (error || !data) return { ok: false, error: gameError(error) };
+  if (error || !data) {
+    track(supabase, "build_failed", { type: typeId, error: (error?.message ?? "unknown").slice(0, 60) });
+    return { ok: false, error: gameError(error) };
+  }
+  track(supabase, "building_placed", { type: typeId });
   refresh();
   return { ok: true, id: data.building_id };
 }
@@ -178,7 +219,11 @@ export async function buyTiles(
   if (!parsed.success) return { ok: false, error: gameError({ message: "too_many_tiles" }) };
   const { supabase } = await requireUser();
   const { data, error } = await supabase.rpc("buy_tiles", { p_type_id: typeId, p_tiles: parsed.data }).single();
-  if (error || !data) return { ok: false, error: gameError(error) };
+  if (error || !data) {
+    track(supabase, "build_failed", { type: typeId, error: (error?.message ?? "unknown").slice(0, 60) });
+    return { ok: false, error: gameError(error) };
+  }
+  track(supabase, "tiles_built", { type: typeId, tiles: data.built });
   refresh();
   return { ok: true, built: data.built, cost: Number(data.cost) };
 }
@@ -356,6 +401,7 @@ export async function claimReward(reward: "home_screen" | "notifications" | "tut
   const { supabase } = await requireUser();
   const { data, error } = await supabase.rpc("claim_reward", { p_reward: reward }).single();
   if (error || !data) return { ok: false, error: gameError(error) };
+  track(supabase, "reward_claimed", { reward, coins: data.coins });
   refresh();
   return { ok: true, coins: data.coins };
 }
@@ -385,10 +431,11 @@ export async function markAchievementsSeen(): Promise<ActionResult> {
 }
 
 /** Hide the Getting started guide. */
-export async function hideTutorial(): Promise<ActionResult> {
+export async function hideTutorial(step?: string): Promise<ActionResult> {
   const { supabase, userId } = await requireUser();
   const { error } = await supabase.from("profiles").update({ tutorial_hidden: true }).eq("id", userId);
   if (error) return { ok: false, error: gameError(error) };
+  track(supabase, "tutorial_skip", { step: typeof step === "string" ? step.slice(0, 20) : null });
   refresh();
   return { ok: true };
 }

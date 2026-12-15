@@ -27,11 +27,26 @@ export type TutorialStep = {
 
 export const TUTORIAL_REWARD = 100; // claim_reward('tutorial')
 
+/**
+ * One-tap first tasks offered by Getting started, so a new player can add a task and check it off within seconds of
+ * signing up (players who check off a task in their first session are the ones who come back). Small daily habits,
+ * easy tier (10 coins). Icons are names from src/lib/task-icons.ts.
+ */
+export const STARTER_TASKS = [
+  { key: "water", title: "Drink a glass of water", area: "health", icon: "glass-water" },
+  { key: "bed", title: "Make my bed", area: "personal", icon: "bed" },
+  { key: "walk", title: "Take a 10-minute walk", area: "health", icon: "footprints" },
+  { key: "read", title: "Read for 10 minutes", area: "knowledge", icon: "book-open" },
+] as const;
+
+/** The task the guide offers to check off right in the card (the first one still to do today). */
+export type GuideTask = { id: string; title: string; icon: string | null; area: string; coins: number; slot?: "morning" | "afternoon" | "night" };
+
 export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: "task",
-    title: "Add your first task",
-    how: "Something you'll do today, like a 10-minute walk or reading a chapter.",
+    title: "Pick your first task",
+    how: "Something small you can do right now. Checking it off earns the coins you build with.",
     where: "tasks",
     done: (s) => s.has_task,
   },

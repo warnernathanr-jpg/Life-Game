@@ -75,7 +75,7 @@ export function BuildOverlay({
                       special
                         ? `${t.name}, ${special.note}`
                         : isLocked
-                          ? `${t.name}, locked: ${remaining} more ${AREA_BY_ID[t.unlock_area!].label} points`
+                          ? `${t.name}, locked: needs ${t.unlock_points} ${AREA_BY_ID[t.unlock_area!].label} points, ${remaining} to go`
                           : `${t.name}, ${t.cost} coins${short ? ", not enough coins" : ""}`
                     }
                     className={`flex h-full w-full flex-col items-center gap-1 rounded-xl border p-2.5 text-center ${
@@ -92,12 +92,13 @@ export function BuildOverlay({
                       </span>
                     ) : isLocked ? (
                       <span className="text-[11px] text-muted">
-                        <Lock className="inline size-3" aria-hidden /> {remaining} {AREA_BY_ID[t.unlock_area!].label} pts
+                        <Lock className="inline size-3" aria-hidden /> Needs {t.unlock_points} {AREA_BY_ID[t.unlock_area!].label}
+                        <span className="block">{remaining} to go</span>
                       </span>
                     ) : (
                       <span className={`text-xs font-bold ${short ? "text-bad" : "text-coin"}`}>
                         <CoinIcon className="size-3.5" /> {formatCoins(t.cost)}
-                        {(t.category === "road" || t.category === "landscape") && !controlByType(t.id) ? " / tile" : ""}
+                        {(t.category === "road" || t.category === "landscape") && t.id !== "lake_round" && !controlByType(t.id) ? " / tile" : ""}
                       </span>
                     )}
                     {t.category !== "road" && t.category !== "landscape" && !controlByType(t.id) && <span className="text-[11px] text-muted">{sizeText(t)}</span>}

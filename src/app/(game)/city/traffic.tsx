@@ -423,7 +423,7 @@ export function Traffic({ sim, roads, controls, transit = 0 }: { sim: SimProps; 
       if (!g) continue;
       const pt = pointAt(s.trip.path, s.trip.u, SIDE[s.trip.mode]);
       g.visible = true;
-      g.position.set(pt.x, isCar ? 0.03 : 0.065 + Math.abs(Math.sin(t * 9 + c.seed)) * 0.012, pt.z); // walkers stand on the sidewalk
+      g.position.set(pt.x, isCar ? 0.03 : 0.045 + Math.abs(Math.sin(t * 9 + c.seed)) * 0.012, pt.z); // walkers stand on the sidewalk
       g.rotation.y = pt.heading;
       const list = isCar ? owners.car : owners.walk;
       if (list[slot] !== c.id) {

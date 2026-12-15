@@ -7,6 +7,15 @@ import * as THREE from "three";
 
 const PUFF = new THREE.IcosahedronGeometry(1, 1);
 const CLOUD_MAT = new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#e2e8f0", emissiveIntensity: 0.35, roughness: 1, flatShading: true, transparent: true, opacity: 0.92 });
+const CLOUD_DAY = new THREE.Color("#e2e8f0");
+const CLOUD_GOLD = new THREE.Color("#ffb08a");
+const CLOUD_NIGHT = new THREE.Color("#3a4670");
+/** Clouds glow white by day, peach at sunrise and sunset, and turn dim blue-grey at night (day-night.tsx). */
+export function setCloudLight(day: number, gold: number) {
+  CLOUD_MAT.emissive.copy(CLOUD_NIGHT).lerp(CLOUD_DAY, day).lerp(CLOUD_GOLD, gold * 0.8);
+  CLOUD_MAT.emissiveIntensity = 0.35 + 0.25 * (1 - day);
+  CLOUD_MAT.opacity = 0.92 - 0.25 * (1 - day);
+}
 const SPEED = 0.012; // radians per second (one lap in about 9 minutes)
 
 function rng(seed: number) {

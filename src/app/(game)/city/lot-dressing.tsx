@@ -9,27 +9,39 @@
 // pokes through the building.
 import type { ReactNode } from "react";
 import * as THREE from "three";
-import { B, Cyl, mat, type V3 } from "./models";
+import { B, Cyl, leafMat, mat, type V3 } from "./models";
+import { FOLIAGE_ON, LEAF_BUSH } from "./foliage";
 
 const SPHERE = new THREE.SphereGeometry(1, 8, 6);
 
 const HOUSES = new Set(["small_cottage", "cottage", "suburban", "luxury"]);
 /** Front wall depth and door position of each house model (see models.tsx / models-catalog.tsx). */
 const HOUSE_LAYOUT: Record<string, { front: number; door: number; drive: boolean; lawn?: boolean }> = {
-  small_cottage: { front: 0.21, door: 0, drive: true },
-  cottage: { front: 0.25, door: 0, drive: true },
-  suburban: { front: 0.17, door: -0.12, drive: false, lawn: true },
-  luxury: { front: 0.36, door: -0.45, drive: true, lawn: true },
+  small_cottage: { front: 0.21, door: -0.08, drive: false },
+  cottage: { front: 0.25, door: -0.1, drive: false },
+  suburban: { front: 0.17, door: -0.11, drive: false },
+  luxury: { front: 0.36, door: -0.25, drive: false },
 };
-const ROWS = new Set(["house", "apartments", "highrise"]);
-const INDUSTRY = new Set(["factory", "small_factory", "warehouse", "workshop", "distribution"]);
-const SMALL_SHOPS = new Set(["corner_shop", "cafe", "restaurant", "clothing", "bank"]);
+/** Townhouse, apartment and high-rise entrances (lot frame): the front walk runs from the door straight to the street. */
+const ROW_DOORS: Record<string, { x: number; front: number; w: number }> = {
+  house: { x: -0.12, front: 0.37, w: 0.12 },
+  apartments: { x: 0, front: 0.67, w: 0.28 },
+  highrise: { x: 0, front: 0.57, w: 0.32 },
+};
+/** Where each small shop's front wall is, so its paved forecourt reaches the building. */
+const SHOP_FRONTS: Record<string, number> = {
+  corner_shop: 0.26, cafe: 0.15, restaurant: 0.25, clothing: 0.25, bakery: 0.23, bookstore: 0.2, pharmacy: 0.2, post_office: 0.22,
+};
+const INDUSTRY = new Set(["factory", "small_factory", "warehouse", "workshop", "distribution", "recycling"]);
+const SMALL_SHOPS = new Set(["corner_shop", "cafe", "restaurant", "clothing", "bank", "bakery", "bookstore", "pharmacy", "post_office"]);
 const BIG_SHOPS = new Set(["office", "cinema", "hotel", "mall"]);
 
 const CONCRETE = "#a8a29e";
 const DRIVEWAY = "#8f8a84";
 const PAVING = "#d6d3cd";
 const BUSH = ["#15803d", "#166534", "#16a34a", "#3f6212"];
+/** The same bushes in natural greens (new foliage). */
+const NATURAL_BUSH = ["#4a7a2c", "#3b6529", "#5a8a33", "#4c6e26"];
 const CARS = ["#dc2626", "#2563eb", "#f8fafc", "#111827", "#9ca3af", "#16a34a", "#eab308"];
 
 function rng(seed: number) {
@@ -47,6 +59,10 @@ function Slab({ x, z, w, d, c, y = 0.004 }: { x: number; z: number; w: number; d
 const BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
 
 function Bush({ p, r, c }: { p: V3; r: number; c: string }) {
+  if (FOLIAGE_ON) {
+    const g = NATURAL_BUSH[BUSH.indexOf(c)] ?? c;
+    return <mesh geometry={LEAF_BUSH} material={leafMat(g)} position={[p[0], r * 0.75, p[2]]} scale={[r * 2.1, r * 1.7, r * 2.1]} rotation-y={p[0] * 7 + p[2] * 3} castShadow />;
+  }
   return <mesh geometry={SPHERE} material={mat(c)} position={[p[0], r * 0.8, p[2]]} scale={[r, r * 0.85, r]} castShadow />;
 }
 
@@ -141,8 +157,6 @@ export function LotDressing({ typeId, seed, lw, ld }: { typeId: string; seed: nu
         <Slab x={0} z={hz - 0.1} w={lw - 0.06} d={0.18} c={DRIVEWAY} y={0.024} />
         {typeId === "duplex" && (
           <>
-            {r() < 0.75 && <Car p={[-hx * 0.5, 0.008, hz - 0.1]} c={pickOf(CARS)} along="x" />}
-            {r() < 0.75 && <Car p={[hx * 0.5, 0.008, hz - 0.1]} c={pickOf(CARS)} along="x" />}
             <Bush p={[-hx + 0.08, 0, -hz + 0.09]} r={0.07} c={pickOf(BUSH)} />
             <Bush p={[hx - 0.08, 0, -hz + 0.09]} r={0.07} c={pickOf(BUSH)} />
           </>
@@ -171,18 +185,19 @@ export function LotDressing({ typeId, seed, lw, ld }: { typeId: string; seed: nu
         <Slab x={layout.door} z={(layout.front + hz) / 2} w={0.1} d={hz - layout.front} c={PAVING} y={layout.lawn ? 0.025 : 0.005} />
         {layout.drive && <Slab x={dx} z={driveStart + driveLen / 2} w={0.16} d={driveLen} c={DRIVEWAY} y={layout.lawn ? 0.024 : 0.004} />}
         {layout.drive && driveLen >= 0.28 && r() < 0.6 && <Car p={[dx, 0.008, hz - 0.15]} c={pickOf(CARS)} along="z" />}
-        {/* A few bushes: the back corners and beside the walk. */}
+        {/* A few bushes: the back corners and the front corner away from the door (never in front of it). */}
         <Bush p={[-hx + 0.09, 0, -hz + 0.09]} r={0.07} c={pickOf(BUSH)} />
         <Bush p={[hx - 0.09, 0, -hz + 0.09]} r={0.065} c={pickOf(BUSH)} />
-        <Bush p={[layout.door - side * 0.12, 0, hz - 0.1]} r={0.045} c={pickOf(BUSH)} />
+        {!layout.drive && <Bush p={[layout.door < 0 ? hx - 0.08 : -hx + 0.08, 0, hz - 0.08]} r={0.045} c={pickOf(BUSH)} />}
       </>
     );
   }
 
-  if (ROWS.has(typeId)) {
+  const row = ROW_DOORS[typeId];
+  if (row) {
     return (
       <>
-        <Slab x={0} z={hz - 0.08} w={Math.min(0.5, lw * 0.4)} d={0.14} c={PAVING} />
+        <Slab x={row.x} z={(row.front + hz) / 2} w={row.w} d={hz - row.front} c={PAVING} />
         <Bush p={[-hx + 0.12, 0, hz - 0.07]} r={0.04} c={pickOf(BUSH)} />
         <Bush p={[hx - 0.12, 0, hz - 0.07]} r={0.04} c={pickOf(BUSH)} />
       </>
@@ -229,7 +244,7 @@ export function LotDressing({ typeId, seed, lw, ld }: { typeId: string; seed: nu
     }
     return (
       <>
-        <Slab x={0} z={hz - 0.07} w={lw - 0.02} d={0.14} c={PAVING} />
+        <Slab x={0} z={((SHOP_FRONTS[typeId] ?? hz - 0.14) + hz) / 2} w={lw - 0.02} d={hz - (SHOP_FRONTS[typeId] ?? hz - 0.14)} c={PAVING} />
         {props}
       </>
     );
@@ -239,6 +254,7 @@ export function LotDressing({ typeId, seed, lw, ld }: { typeId: string; seed: nu
     // Big shops already have their own parking; add lamp posts and planters at the front corners.
     return (
       <>
+        {typeId === "office" && <Slab x={0} z={(0.81 + hz) / 2} w={0.3} d={hz - 0.81} c={PAVING} y={0.02} />}
         <Lamp p={[-hx + 0.05, 0.02, hz - 0.05]} />
         <Lamp p={[hx - 0.05, 0.02, hz - 0.05]} />
         <Planter p={[-hx + 0.15, 0.02, hz - 0.06]} c={pickOf(BUSH)} />

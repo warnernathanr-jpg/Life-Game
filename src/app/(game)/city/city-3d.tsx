@@ -5,9 +5,11 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { MapControls as MapControlsImpl } from "three-stdlib";
-import { AVENUE_TYPE, BRIDGE_TYPE, DIRT_ROAD_TYPE, effectiveFacing, isRoadType, FACING_ROTATION, key, rowJoins, roadSet, roadShape, ROAD_TYPE, strokePath, boxPath, type Lot, type Tile } from "@/lib/roads";
+import { AVENUE_TYPE, BRIDGE_TYPE, DIRT_ROAD_TYPE, effectiveFacing, isRoadType, FACING_ROTATION, key, type Facing, rowJoins, roadSet, roadShape, ROAD_TYPE, strokePath, boxPath, type Lot, type Tile } from "@/lib/roads";
 import { layerColor, transitShare, type LayerCell } from "@/lib/layers";
 import { MAX_CITY_SIZE, worldOffset } from "@/lib/game";
+import { lakeBanks } from "@/lib/lake-banks";
+import { across, distToRoundLand, LAKE_ROUND, LEFT_OF, ROUND_CENTRE, roundFacing, roundOutline, roundToWorld, waterSet } from "@/lib/lakes";
 import { Clouds } from "./clouds";
 import { Buses } from "./buses";
 import { Taxis } from "./taxis";
@@ -19,10 +21,14 @@ import { ZooAnimals } from "./zoo-animals";
 import { FountainWater } from "./fountain-water";
 import { ParkRides } from "./park-rides";
 import { palFor } from "./models-catalog";
-import { DayNight, GRID_MAT, StreetLights } from "./day-night";
+import { DayNight, GRID_MAT, StreetLights, useSun, WATER_LIGHT } from "./day-night";
 import { RoadControls } from "./road-controls";
+import { CityGraphics, grassTexture } from "./graphics";
 import type { RoadControlKind } from "@/lib/database.types";
-import { BOX, BuildingModel, CROWN, GoodsMarker, MODEL_HEIGHT, NoRoadMarker, OCTA, WorkerMarker, colorSeed, mat } from "./models";
+import { BOX, BuildingModel, GoodsMarker, MODEL_HEIGHT, NoRoadMarker, OCTA, WorkerMarker, colorSeed, leafMat, mat } from "./models";
+import { BARK, FIR, FIR_GREENS, FOLIAGE_ON, GRASS, LEAF_BUSH, LEAF_CROWN, LEAF_GREENS, TRUNK } from "./foliage";
+import { Surroundings } from "./surroundings";
+import { withGrassVariation } from "./grass";
 
 export type Preview = { tiles: Tile[]; ok: boolean; height?: number } | null;
 
@@ -66,8 +72,6 @@ export type City3DProps = {
   showGrid?: boolean;
   /** Stop signs and traffic lights by tile key. */
   controls?: Map<string, RoadControlKind>;
-  /** City clock (minutes since midnight) for daylight and night lights. */
-  minutes?: number;
 };
 
 export type City3DHandle = { zoom: (factor: number) => void; rotate: (radians: number) => void; reset: () => void };
@@ -146,11 +150,17 @@ export default City3D;
 function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle> }) {
   const { size, lots, needsRoad, understaffed, input } = props;
   const roads = useMemo(() => roadSet(lots), [lots]);
+  const sun = useSun();
   const transit = useMemo(() => transitShare(lots), [lots]);
   const buildings = useMemo(() => lots.filter((l) => !isRoadType(l.type_id) && l.type_id !== WATER_TYPE), [lots]);
   // Bridges stand on water, so the pond keeps flowing underneath them.
   const waterTiles = useMemo(() => lots.filter((l) => l.type_id === WATER_TYPE || l.type_id === BRIDGE_TYPE), [lots]);
   const bridgeTiles = useMemo(() => lots.filter((l) => l.type_id === BRIDGE_TYPE), [lots]);
+  // Rounded lake corners, turned so their straight water sides meet the lake.
+  const roundEnds = useMemo(() => {
+    const water = waterSet(lots);
+    return lots.filter((l) => l.type_id === LAKE_ROUND).map((l) => ({ x: l.x, y: l.y, f: roundFacing(l, water) }));
+  }, [lots]);
   // Townhomes side by side facing the same way join into a row.
   const joins = useMemo(() => rowJoins(lots, roadSet(lots), "house"), [lots]);
   const roadTiles = useMemo(
@@ -340,7 +350,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
   return (
     <>
       <CameraRig size={size} handleRef={props.handleRef} panEnabled={input === "point"} painting={input === "stroke" && (props.strokeColor === "demolish" || props.paintTypeId === "tree" || props.paintTypeId === "water")} />
-      <DayNight minutes={props.minutes ?? 12 * 60} size={size} />
+      <DayNight sun={sun} size={size} />
 
       <group
         onPointerMove={onMove}
@@ -350,22 +360,32 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         onClick={onClick}
       >
         <Ground size={size} showGrid={props.showGrid ?? true} />
+        <Surroundings size={size} />
+        {/* Roads and everything on them sit lower, so the road surface is flush with the ground (curbs stay a step up). */}
+        <group position-y={-ROAD_DROP}>
         <Roads tiles={roadTiles.dirt} roads={roads} variant="dirt" />
         <Roads tiles={roadTiles.two} roads={roads} variant="two" />
         <Roads tiles={roadTiles.four} roads={roads} variant="four" />
-        <Water tiles={waterTiles} roads={roads} />
+        </group>
+        <Water tiles={waterTiles} roads={roads} rounds={roundEnds} size={size} />
+        <group position-y={-ROAD_DROP}>
         <Bridges tiles={bridgeTiles} roads={roads} typeAt={byTile} />
-        <StreetLights lots={lots} roads={roads} minutes={props.minutes ?? 12 * 60} />
+        <StreetLights lots={lots} roads={roads} night={sun.night} />
         {props.controls && props.controls.size > 0 && <RoadControls controls={props.controls} />}
+        {/* Moving things: left out of standard quality's kept shadows (graphics.tsx). */}
+        <group userData={{ moving: true }}>
         {props.sim && <Traffic sim={props.sim} roads={roads} controls={props.controls} transit={transit} />}
         {props.sim && <Taxis places={props.sim.places} roads={roads} paused={props.sim.paused} />}
         {props.sim && <Buses places={props.sim.places} roads={roads} paused={props.sim.paused} />}
         {props.sim && <Emergencies places={props.sim.places} roads={roads} paused={props.sim.paused} onNews={props.sim.onNews} />}
+        </group>
+        </group>
         {props.overlay && <LayerOverlay cells={props.overlay} byTile={byTile} />}
-        <Wilds size={size} occupied={byTile} />
+        <Wilds size={size} occupied={byTile} rounds={roundEnds} />
         <Clouds from={-worldOffset(size)} to={size + worldOffset(size)} moving={isMoving} />
+        <group name="buildings">
         {buildings.map((b) => (
-          <group key={b.id} position={[b.x + b.w / 2, 0, b.y + b.h / 2]} userData={{ lotId: b.id }}>
+          <group key={b.id} position={[b.x + b.w / 2, 0, b.y + b.h / 2]} userData={{ lotId: b.id, w: b.w, h: b.h }}>
             {/* Turn the model so its front (doors, awnings) faces the road. */}
             {(() => {
               const facing = effectiveFacing(b, roads);
@@ -374,6 +394,8 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
                 <group rotation-y={FACING_ROTATION[facing]}>
                   <BuildingModel typeId={b.type_id} seed={b.color_seed ?? colorSeed(b.id)} join={joins.get(b.id)} />
                   <LotDressing typeId={b.type_id} seed={colorSeed(b.id)} lw={sideways ? b.h : b.w} ld={sideways ? b.w : b.h} />
+                  {/* Moving parts stay out of the batched building meshes (graphics.tsx). */}
+                  <group userData={{ noBatch: true }}>
                   {b.type_id === "zoo" && <ZooAnimals seed={colorSeed(b.id)} />}
                   {b.type_id === "fountain" && <FountainWater moving={isMoving} />}
                   {b.type_id === "amusement_park" &&
@@ -382,15 +404,20 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
                       return <ParkRides moving={isMoving} seed={colorSeed(b.id)} colors={[pal.accent, pal.awning, pal.roof, "#facc15"]} />;
                     })()}
                   {b.type_id === "airport" && <Airplanes seed={colorSeed(b.id)} accent={palFor(b.color_seed ?? colorSeed(b.id)).accent} />}
+                  </group>
                 </group>
               );
             })()}
+            <group userData={{ noBatch: true }}>
             {needsRoad.has(b.id) && <NoRoadMarker y={MODEL_HEIGHT[b.type_id] ?? 1} />}
             {understaffed.has(b.id) && <WorkerMarker y={MODEL_HEIGHT[b.type_id] ?? 1} />}
             {props.noGoods?.has(b.id) && <GoodsMarker y={MODEL_HEIGHT[b.type_id] ?? 1} x={understaffed.has(b.id) ? 0.3 : 0} />}
+            </group>
           </group>
         ))}
+        </group>
       </group>
+      <CityGraphics size={size} version={lots} sun={sun} moving={isMoving} />
 
       {props.selectedId && <Selection lot={lots.find((l) => l.id === props.selectedId)} />}
       {props.dimmedId && <Selection lot={lots.find((l) => l.id === props.dimmedId)} color="#f59e0b" />}
@@ -571,6 +598,23 @@ function CameraRig({
     [camera, invalidate, reset],
   );
 
+  // Keep the view over the city. Must stay the same function between renders: drei reconnects the controls whenever
+  // onChange changes, which drops the mouse drag in progress (the map re-renders as the pointer crosses tiles, so a
+  // desktop click-and-drag stopped after the first tile).
+  const keepOverCity = useCallback(() => {
+    const t = controls.current?.target;
+    if (!t) return;
+    const margin = Math.max(4, worldOffset(size));
+    const clamped = t.clone();
+    clamped.x = THREE.MathUtils.clamp(t.x, -margin, size + margin);
+    clamped.z = THREE.MathUtils.clamp(t.z, -margin, size + margin);
+    clamped.y = 0;
+    if (!clamped.equals(t)) {
+      camera.position.add(clamped.clone().sub(t));
+      t.copy(clamped);
+    }
+  }, [camera, size]);
+
   return (
     <MapControls
       ref={controls}
@@ -583,20 +627,7 @@ function CameraRig({
       maxDistance={Math.max(size * 2.6 + 10, MAX_CITY_SIZE * 1.4)}
       minPolarAngle={0.15}
       maxPolarAngle={Math.PI / 2.25}
-      onChange={() => {
-        // Keep the view over the city.
-        const t = controls.current?.target;
-        if (!t) return;
-        const margin = Math.max(4, worldOffset(size));
-        const clamped = t.clone();
-        clamped.x = THREE.MathUtils.clamp(t.x, -margin, size + margin);
-        clamped.z = THREE.MathUtils.clamp(t.z, -margin, size + margin);
-        clamped.y = 0;
-        if (!clamped.equals(t)) {
-          camera.position.add(clamped.clone().sub(t));
-          t.copy(clamped);
-        }
-      }}
+      onChange={keepOverCity}
     />
   );
 }
@@ -617,18 +648,28 @@ function Ground({ size, showGrid = true }: { size: number; showGrid?: boolean })
     return g;
   }, [size]);
   const edge = 0.08;
+  const grass = useMemo(() => {
+    const t = grassTexture();
+    const far = t?.clone() ?? null;
+    if (far) { far.repeat.set((size + off * 2) / 4, (size + off * 2) / 4); far.needsUpdate = true; }
+    t?.repeat.set(size / 4, size / 4);
+    return {
+      far: withGrassVariation(new THREE.MeshStandardMaterial({ color: "#86a865", map: far })),
+      land: withGrassVariation(new THREE.MeshStandardMaterial({ color: "#a3cf6e", map: t })),
+    };
+  }, [size, off]);
   return (
     <>
       {/* Land beyond yours, out to the edge of the 50×50 world, which ends in a soil edge (nothing beyond it). */}
       <mesh rotation-x={-Math.PI / 2} position={[size / 2, -0.02, size / 2]} receiveShadow>
         <planeGeometry args={[size + off * 2, size + off * 2]} />
-        <meshStandardMaterial color="#7a9e63" />
+        <primitive object={grass.far} attach="material" />
       </mesh>
       <mesh geometry={BOX} material={mat("#6b4f35")} position={[size / 2, -0.04 - 0.6, size / 2]} scale={[size + off * 2, 1.2, size + off * 2]} />
       {/* Your land */}
       <mesh rotation-x={-Math.PI / 2} position={[size / 2, 0, size / 2]} receiveShadow userData={{ ground: true }}>
         <planeGeometry args={[size, size]} />
-        <meshStandardMaterial color="#9ccc65" />
+        <primitive object={grass.land} attach="material" />
       </mesh>
       {/* Grid lines never take taps (a line's hit area is a whole tile wide, so it would block cars and buildings). */}
       {showGrid && <lineSegments geometry={lines} material={GRID_MAT} raycast={() => null} />}
@@ -644,6 +685,9 @@ function Ground({ size, showGrid = true }: { size: number; showGrid?: boolean })
     </>
   );
 }
+
+/** How far roads (and the traffic on them) sit below their modelled height: the asphalt's top ends just above the ground. */
+const ROAD_DROP = 0.024;
 
 const ROAD_PARTS = {
   asphalt: mat("#4b5563"),
@@ -718,12 +762,12 @@ function Roads({ tiles, roads, variant }: { tiles: Lot[]; roads: Set<string>; va
         continue;
       }
       // Curbs on sides without a neighboring road; corner posts always (junctions read cleanly).
-      if (!s.n) curbs.push(m(cx, 0.04, t.y + C / 2, 1, 0.05, C));
-      if (!s.s) curbs.push(m(cx, 0.04, t.y + 1 - C / 2, 1, 0.05, C));
-      if (!s.w) curbs.push(m(t.x + C / 2, 0.04, cz, C, 0.05, 1));
-      if (!s.e) curbs.push(m(t.x + 1 - C / 2, 0.04, cz, C, 0.05, 1));
+      if (!s.n) curbs.push(m(cx, 0.03, t.y + C / 2, 1, 0.03, C));
+      if (!s.s) curbs.push(m(cx, 0.03, t.y + 1 - C / 2, 1, 0.03, C));
+      if (!s.w) curbs.push(m(t.x + C / 2, 0.03, cz, C, 0.03, 1));
+      if (!s.e) curbs.push(m(t.x + 1 - C / 2, 0.03, cz, C, 0.03, 1));
       for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-        curbs.push(m(t.x + C / 2 + dx * (1 - C), 0.04, t.y + C / 2 + dz * (1 - C), C, 0.05, C));
+        curbs.push(m(t.x + C / 2 + dx * (1 - C), 0.03, t.y + C / 2 + dz * (1 - C), C, 0.03, C));
       }
       if (arms.length > 2) {
         // Crossings: no lane paint, but a zebra crosswalk across each road that meets here, just inside the tile edge.
@@ -914,7 +958,7 @@ function alreadyPainted(current: string | undefined, paint: string) {
 }
 
 const BRIDGE_DECK = 0.03; // top of a bridge deck: level with the road surface
-const BRIDGE = { deck: mat("#4b5563"), wall: mat("#a8a29e"), wallTop: mat("#d6d3d1"), rail: mat("#e2e8f0"), line: mat("#fde047") };
+const BRIDGE = { deck: mat("#4b5563"), wood: mat("#8a6f52"), wall: mat("#a8a29e"), wallTop: mat("#d6d3d1"), rail: mat("#e2e8f0"), line: mat("#fde047") };
 
 /** Bridge tiles: a deck level with the road, with railings along the direction the road runs. */
 /** What a bridge carries: the kind of road at either end of its run of bridge tiles (4-lane wins, then 2-lane, then dirt). */
@@ -940,11 +984,14 @@ function Bridges({ tiles, roads, typeAt }: { tiles: Lot[]; roads: Set<string>; t
         const s = roadShape(t.x, t.y, roads);
         // Runs east-west when there's road to the east or west (or nothing either way), otherwise north-south.
         const alongX = s.e || s.w || !(s.n || s.s);
+        // Side walls only where no road leaves that side (a crossing on a bridge stays open to the cross road).
+        const open = { [-1]: alongX ? s.n : s.w, [1]: alongX ? s.s : s.e } as Record<number, boolean>;
+        const kind = bridgeKind(t, alongX, typeAt);
         return (
           <group key={t.id} position={[t.x + 0.5, 0, t.y + 0.5]} rotation-y={alongX ? 0 : Math.PI / 2} userData={{ lotId: t.id }}>
-            <mesh geometry={BOX} material={BRIDGE.deck} position={[0, BRIDGE_DECK / 2, 0]} scale={[1, BRIDGE_DECK, 0.92]} castShadow receiveShadow />
-            {/* Side walls: a low concrete parapet with a capstone and a metal guardrail on posts. */}
-            {[-0.42, 0.42].map((z) => (
+            <mesh geometry={BOX} material={kind === "dirt" ? BRIDGE.wood : BRIDGE.deck} position={[0, BRIDGE_DECK / 2, 0]} scale={[1, BRIDGE_DECK, 1]} castShadow receiveShadow />
+            {/* Side walls at the tile's edges: a low concrete parapet with a capstone and a metal guardrail on posts. */}
+            {[-0.465, 0.465].filter((z) => !open[Math.sign(z)]).map((z) => (
               <group key={z}>
                 <mesh geometry={BOX} material={BRIDGE.wall} position={[0, BRIDGE_DECK + 0.04, z]} scale={[1, 0.1, 0.07]} castShadow receiveShadow />
                 <mesh geometry={BOX} material={BRIDGE.wallTop} position={[0, BRIDGE_DECK + 0.095, z]} scale={[1, 0.015, 0.09]} />
@@ -955,7 +1002,6 @@ function Bridges({ tiles, roads, typeAt }: { tiles: Lot[]; roads: Set<string>; t
               </group>
             ))}
             {(() => {
-              const kind = bridgeKind(t, alongX, typeAt);
               if (kind === "dirt") return null; // a plain deck for a dirt road
               if (kind === "two")
                 return <mesh geometry={BOX} material={BRIDGE.line} position={[0, BRIDGE_DECK + 0.002, 0]} scale={[0.28, 0.004, 0.04]} raycast={() => null} />;
@@ -1000,7 +1046,7 @@ const waterTime = { value: 0 };
  * (a per-vertex "shallow" value) and a soft foam line breathing along the shore.
  */
 const WATER_MATERIAL = new THREE.ShaderMaterial({
-  uniforms: { uTime: waterTime },
+  uniforms: { uTime: waterTime, uLight: WATER_LIGHT },
   vertexShader: `
     attribute float aShallow;
     varying float vShallow;
@@ -1012,29 +1058,44 @@ const WATER_MATERIAL = new THREE.ShaderMaterial({
     }`,
   fragmentShader: `
     uniform float uTime;
+    uniform vec3 uLight;
     varying float vShallow;
     varying vec2 vXZ;
     void main() {
-      vec3 deep = vec3(0.010, 0.095, 0.30); // linear, about #1a5596
-      vec3 shallow = vec3(0.04, 0.28, 0.45); // linear, about #3a8fb3
+      // Linear colors, tone mapped like everything else (so the water looks the same with or without post effects).
+      vec3 deep = vec3(0.008, 0.085, 0.36);
+      vec3 shallow = vec3(0.03, 0.30, 0.52);
       vec3 col = mix(deep, shallow, smoothstep(0.0, 1.0, vShallow));
       // Shore foam: a thin light band that slowly moves in and out.
       float edge = vShallow + 0.06 * sin(uTime * 1.4 + vXZ.x * 3.0 + vXZ.y * 2.3);
       float foam = smoothstep(0.95, 1.0, edge);
-      col = mix(col, vec3(0.55, 0.72, 0.78), foam * 0.35);
+      col = mix(col, vec3(0.55, 0.72, 0.78), foam * 0.35) * uLight;
       gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
 });
 
-/** One surface for all water tiles, 3x3 vertices per tile; shallow = 1 at land, 0 a tile or more away. */
-function waterGeometry(tiles: Lot[]) {
+/** A rounded lake end: its tile and which side its flat edge (joined to the pond) faces. */
+type RoundEnd = { x: number; y: number; f: Facing };
+
+/**
+ * One surface for all water tiles, 3x3 vertices per tile, plus a half-circle fan for each rounded end;
+ * shallow = 1 at land, 0 a tile or more away. A rounded end's dry corners count as land.
+ */
+function waterGeometry(tiles: Lot[], rounds: RoundEnd[] = []) {
   const water = new Set(tiles.map((t) => key(t.x, t.y)));
+  const roundAt = new Map(rounds.map((r) => [key(r.x, r.y), r]));
   const shallowAt = (px: number, pz: number) => {
     let d = 9;
     for (let tx = Math.floor(px) - 2; tx <= Math.floor(px) + 1; tx++) {
       for (let tz = Math.floor(pz) - 2; tz <= Math.floor(pz) + 1; tz++) {
         if (water.has(key(tx, tz))) continue;
+        const r = roundAt.get(key(tx, tz));
+        if (r) {
+          d = Math.min(d, distToRoundLand(r.x, r.y, r.f, px, pz));
+          continue;
+        }
         const dx = Math.max(tx - px, 0, px - (tx + 1));
         const dz = Math.max(tz - pz, 0, pz - (tz + 1));
         d = Math.min(d, Math.hypot(dx, dz));
@@ -1047,6 +1108,8 @@ function waterGeometry(tiles: Lot[]) {
   const index: number[] = [];
   const Y = 0.02;
   for (const t of tiles) {
+    // A bridge's deck covers its whole tile, so no water is drawn there (the water sits above the lowered road deck).
+    if (t.type_id === BRIDGE_TYPE) continue;
     const base = pos.length / 3;
     for (let j = 0; j <= 2; j++) {
       for (let i = 0; i <= 2; i++) {
@@ -1059,8 +1122,41 @@ function waterGeometry(tiles: Lot[]) {
     for (let j = 0; j < 2; j++) {
       for (let i = 0; i < 2; i++) {
         const a = base + j * 3 + i;
-        index.push(a, a + 3, a + 1, a + 1, a + 3, a + 4);
+        // Split along the diagonal through the quad's deepest corner: at a pond's outer corner the other diagonal
+        // makes a triangle whose corners are all on the shore, which paints a pale foam wedge past the bank.
+        const sh = (k: number) => shallow[k];
+        if (Math.min(sh(a), sh(a + 4)) < Math.min(sh(a + 1), sh(a + 3))) index.push(a, a + 3, a + 4, a, a + 4, a + 1);
+        else index.push(a, a + 3, a + 1, a + 1, a + 3, a + 4);
       }
+    }
+  }
+  // Rounded corners: the outline, a ring halfway in and the centre, joined as a fan (the shape is convex).
+  const outline = roundOutline();
+  const n = outline.length;
+  const tri = (a: number, b: number, c: number) => {
+    // Keep every triangle facing up, whichever way the tile is turned.
+    const ux = pos[b * 3] - pos[a * 3], uz = pos[b * 3 + 2] - pos[a * 3 + 2];
+    const vx = pos[c * 3] - pos[a * 3], vz = pos[c * 3 + 2] - pos[a * 3 + 2];
+    if (uz * vx - ux * vz > 0) index.push(a, b, c);
+    else index.push(a, c, b);
+  };
+  for (const r of rounds) {
+    const base = pos.length / 3;
+    const add = (u: number, v: number) => {
+      const [x, z] = roundToWorld(r.x, r.y, r.f, u, v);
+      pos.push(x, Y, z);
+      shallow.push(shallowAt(x, z));
+    };
+    for (const [u, v] of outline) add(u, v);
+    const [cu, cv] = ROUND_CENTRE;
+    for (const [u, v] of outline) add(cu + (u - cu) * 0.5, cv + (v - cv) * 0.5);
+    add(cu, cv);
+    const centre = base + 2 * n;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      tri(base + i, base + j, base + n + i);
+      tri(base + j, base + n + j, base + n + i);
+      tri(base + n + i, base + n + j, centre);
     }
   }
   const g = new THREE.BufferGeometry();
@@ -1089,13 +1185,73 @@ function Boxes({ list, material, shadow }: { list: THREE.Matrix4[]; material: TH
 }
 
 /** Water tiles joined into ponds and lakes, edged by a grassy bank with rocks and reeds on sides without water. */
-function Water({ tiles, roads }: { tiles: Lot[]; roads: Set<string> }) {
+// The grassy bank: the lawn's own green and grass texture where it meets the lawn, fading to a lusher green at the water,
+// so the shore has no visible join with the land around it (lakeBanks() builds the shape).
+const LAWN_GREEN = new THREE.Color("#a3cf6e"); // the land's material color (Ground)
+const BANK_GREEN = new THREE.Color("#5f9a3a");
+// The whole bank sits just above the water (0.02); a lawn-colored skirt takes its lawn edge down to the ground.
+const BANK_LIP = 0.022;
+const BANK_TOP = 0.027;
+const BANK_WALL = new THREE.MeshStandardMaterial({ color: "#4a7d2e", side: THREE.DoubleSide });
+let bankMat: THREE.MeshStandardMaterial | null = null;
+function bankMaterial() {
+  if (bankMat) return bankMat;
+  const map = grassTexture()?.clone() ?? null;
+  if (map) {
+    map.repeat.set(1, 1);
+    map.needsUpdate = true;
+  }
+  bankMat = withGrassVariation(new THREE.MeshStandardMaterial({ vertexColors: true, map }));
+  return bankMat;
+}
+function bankGeometry(tiles: Lot[], rounds: RoundEnd[], roads: Set<string>, size: number) {
+  const { tris, walls, edges } = lakeBanks(tiles, rounds, roads);
+  const pos: number[] = [];
+  const col: number[] = [];
+  const uv: number[] = [];
+  const nrm: number[] = [];
+  const c = new THREE.Color();
+  const verts: [number, number, number, number][] = tris.map(([x, z, t]) => [x, BANK_LIP + (BANK_TOP - BANK_LIP) * t, z, t]);
+  // The skirt faces up and has the lawn's color, so from above it reads as more lawn.
+  for (const [x0, z0, x1, z1] of edges) {
+    const t0: [number, number, number, number] = [x0, BANK_LIP, z0, 0];
+    const t1: [number, number, number, number] = [x1, BANK_LIP, z1, 0];
+    const b0: [number, number, number, number] = [x0, 0, z0, 0];
+    const b1: [number, number, number, number] = [x1, 0, z1, 0];
+    // Both windings, so the side facing the lawn is always a front face (lit from above like the lawn).
+    verts.push(t0, b0, t1, t1, b0, b1, t0, t1, b0, t1, b1, b0);
+  }
+  for (const [x, y, z, t] of verts) {
+    pos.push(x, y, z);
+    c.copy(LAWN_GREEN).lerp(BANK_GREEN, t);
+    col.push(c.r, c.g, c.b);
+    // Same texture placement as the land (a plane of size tiles with the texture repeated every 4 tiles).
+    uv.push(x / 4, (size - z) / 4);
+    nrm.push(0, 1, 0); // lit exactly like the flat lawn
+  }
+  const top = new THREE.BufferGeometry();
+  top.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  top.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  top.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  top.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+  // The low edge where the bank drops to the water.
+  const wp: number[] = [];
+  for (const [x0, z0, x1, z1] of walls) {
+    const lo = 0.012;
+    wp.push(x0, BANK_TOP, z0, x0, lo, z0, x1, BANK_TOP, z1, x1, BANK_TOP, z1, x0, lo, z0, x1, lo, z1);
+  }
+  const wall = new THREE.BufferGeometry();
+  wall.setAttribute("position", new THREE.Float32BufferAttribute(wp, 3));
+  wall.computeVertexNormals();
+  return { top, wall };
+}
+
+function Water({ tiles, roads, rounds = [], size }: { tiles: Lot[]; roads: Set<string>; rounds?: RoundEnd[]; size: number }) {
   const { invalidate } = useThree();
-  const geometry = useMemo(() => waterGeometry(tiles), [tiles]);
+  const geometry = useMemo(() => waterGeometry(tiles, rounds), [tiles, rounds]);
   useLayoutEffect(() => () => geometry.dispose(), [geometry]);
   const bank = useMemo(() => {
     const set = new Set(tiles.map((t) => key(t.x, t.y)));
-    const banks: THREE.Matrix4[] = [];
     const rocks: THREE.Matrix4[] = [];
     const darkRocks: THREE.Matrix4[] = [];
     const reeds: THREE.Matrix4[] = [];
@@ -1104,8 +1260,18 @@ function Water({ tiles, roads }: { tiles: Lot[]; roads: Set<string> }) {
     const box = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rot = 0) =>
       new THREE.Matrix4().compose(new THREE.Vector3(x, y + sy / 2, z), rot ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot) : q, new THREE.Vector3(sx, sy, sz));
     const W = 0.13; // bank width
+    // A rounded corner's two straight water sides join the lake: no bank on the water tiles across them.
+    for (const r of rounds) {
+      set.add(key(...across(r.x, r.y, r.f)) + ">" + key(r.x, r.y));
+      set.add(key(...across(r.x, r.y, LEFT_OF[r.f])) + ">" + key(r.x, r.y));
+    }
+    const joinsRound = (x: number, y: number, nx: number, ny: number) => set.has(key(x, y) + ">" + key(nx, ny));
     for (const t of tiles) {
       const s = roadShape(t.x, t.y, set);
+      if (joinsRound(t.x, t.y, t.x, t.y - 1)) s.n = true;
+      if (joinsRound(t.x, t.y, t.x, t.y + 1)) s.s = true;
+      if (joinsRound(t.x, t.y, t.x - 1, t.y)) s.w = true;
+      if (joinsRound(t.x, t.y, t.x + 1, t.y)) s.e = true;
       // Each open side: [along-x?, fixed coordinate of the bank's centre line]
       const sides: [boolean, number, number][] = [];
       // No bank where a road meets the water (a bridge's ends): the grass would cross the road.
@@ -1115,7 +1281,6 @@ function Water({ tiles, roads }: { tiles: Lot[]; roads: Set<string> }) {
       if (!s.w && !road(t.x - 1, t.y)) sides.push([false, t.x + W / 2, 2]);
       if (!s.e && !road(t.x + 1, t.y)) sides.push([false, t.x + 1 - W / 2, 3]);
       for (const [alongX, c, side] of sides) {
-        banks.push(alongX ? box(t.x + 0.5, 0, c, 1, 0.035, W) : box(c, 0, t.y + 0.5, W, 0.035, 1));
         // 0–2 rocks and 0–2 reed clumps per side, placed by the tile's hash so they stay put.
         for (let k = 0; k < 4; k++) {
           const h = tileHash(t.x * 4 + side, t.y * 4 + k, 31);
@@ -1138,20 +1303,46 @@ function Water({ tiles, roads }: { tiles: Lot[]; roads: Set<string> }) {
         }
       }
     }
-    return { banks, rocks, darkRocks, reeds, tips };
-  }, [tiles, roads]);
+    // Rounded corners: rocks and reeds along the curve.
+    for (const r of rounds) {
+      const at = (u: number, v: number) => roundToWorld(r.x, r.y, r.f, u, v);
+      for (let i = 0; i < 12; i++) {
+        const am = (Math.PI / 2) * ((i + 0.5) / 12);
+        const [mx, mz] = at((1 - W / 2) * Math.cos(am), (1 - W / 2) * Math.sin(am));
+        const h = tileHash(r.x * 11 + i, r.y * 13, 35);
+        if (h < 0.18) {
+          const sz = 0.05 + tileHash(r.y, r.x + i, 36) * 0.06;
+          (h < 0.08 ? darkRocks : rocks).push(box(mx, 0.02, mz, sz * 1.3, sz * 0.8, sz, h * 30));
+        } else if (h < 0.32) {
+          for (let k = 0; k < 3; k++) {
+            const hgt = 0.1 + tileHash(r.x + k, r.y + i, 37) * 0.08;
+            const rx = mx + (k - 1) * 0.022;
+            reeds.push(box(rx, 0.02, mz, 0.012, hgt, 0.012));
+            if (k === 1) tips.push(box(rx, 0.02 + hgt, mz, 0.022, 0.04, 0.022));
+          }
+        }
+      }
+    }
+    const shore = bankGeometry(tiles, rounds, roads, size);
+    return { rocks, darkRocks, reeds, tips, shore };
+  }, [tiles, roads, rounds, size]);
+  useLayoutEffect(() => () => {
+    bank.shore.top.dispose();
+    bank.shore.wall.dispose();
+  }, [bank]);
 
   useFrame((_, delta) => {
-    if (tiles.length === 0) return;
+    if (tiles.length === 0 && rounds.length === 0) return;
     waterTime.value += Math.min(delta, 0.05);
     if (motion.on) invalidate(); // keep the water moving
   });
 
-  if (tiles.length === 0) return null;
+  if (tiles.length === 0 && rounds.length === 0) return null;
   return (
     <>
       <mesh geometry={geometry} material={WATER_MATERIAL} raycast={() => null} />
-      <Boxes list={bank.banks} material={WATER_PARTS.bank} />
+      <mesh geometry={bank.shore.top} material={bankMaterial()} raycast={() => null} receiveShadow />
+      <mesh geometry={bank.shore.wall} material={BANK_WALL} raycast={() => null} receiveShadow />
       <Boxes list={bank.rocks} material={WATER_PARTS.rock} shadow />
       <Boxes list={bank.darkRocks} material={WATER_PARTS.rockDark} shadow />
       <Boxes list={bank.reeds} material={WATER_PARTS.reed} />
@@ -1163,18 +1354,18 @@ function Water({ tiles, roads }: { tiles: Lot[]; roads: Set<string> }) {
 const WILD = {
   rock: mat("#a8a29e"),
   rockDark: mat("#78716c"),
-  tuft: mat("#65a30d"),
-  bush: mat("#3f6212"),
-  trunk: mat("#78350f"),
-  crown: mat("#2f7d32"),
-  pine: mat("#1f5f2a"),
+  tuft: FOLIAGE_ON ? mat("#6a9435") : mat("#65a30d"),
+  bush: FOLIAGE_ON ? leafMat("#4c7429") : mat("#3f6212"),
+  trunk: mat(FOLIAGE_ON ? BARK : "#78350f"),
+  crown: leafMat("#ffffff"), // each tree's green comes from its instance color
+  pine: leafMat("#ffffff"),
 };
 
 /**
  * Undeveloped land: grass tufts, rocks and the odd wild bush, placed the same way every time (from the tile position).
  * Anything built on a tile clears it. Drawn as instanced meshes that ignore clicks.
  */
-function Wilds({ size, occupied }: { size: number; occupied: Map<string, Lot> }) {
+function Wilds({ size, occupied, rounds }: { size: number; occupied: Map<string, Lot>; rounds: RoundEnd[] }) {
   const rockRef = useRef<THREE.InstancedMesh>(null);
   const tuftRef = useRef<THREE.InstancedMesh>(null);
   const bushRef = useRef<THREE.InstancedMesh>(null);
@@ -1192,6 +1383,9 @@ function Wilds({ size, occupied }: { size: number; occupied: Map<string, Lot> })
     const trunk: THREE.Matrix4[] = [];
     const crown: THREE.Matrix4[] = [];
     const pine: THREE.Matrix4[] = [];
+    const crownC: string[] = [];
+    const pineC: string[] = [];
+    const roundAt = new Map(rounds.map((r) => [key(r.x, r.y), r]));
     const q = new THREE.Quaternion();
     const m = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rot = 0) =>
       new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.clone().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot), new THREE.Vector3(sx, sy, sz));
@@ -1210,9 +1404,15 @@ function Wilds({ size, occupied }: { size: number; occupied: Map<string, Lot> })
               const tx = x + 0.2 + h(x, y, 40 + i) * 0.6;
               const tz = y + 0.2 + h(x, y, 50 + i) * 0.6;
               const sc = 0.8 + h(x, y, 60 + i) * 0.7;
-              trunk.push(m(tx, 0.09 * sc, tz, 0.08 * sc, 0.18 * sc, 0.08 * sc));
-              if (h(x, y, 70 + i) < 0.45) pine.push(m(tx, 0.42 * sc, tz, 0.34 * sc, 0.55 * sc, 0.34 * sc));
-              else crown.push(m(tx, 0.34 * sc, tz, 0.36 * sc, 0.34 * sc, 0.36 * sc, h(x, y, 80 + i) * 6));
+              const tint = h(x, y, 90 + i);
+              trunk.push(m(tx, 0.13 * sc, tz, 0.08 * sc, 0.26 * sc, 0.08 * sc)); // reaches up into the crown
+              if (h(x, y, 70 + i) < 0.45) {
+                pine.push(m(tx, 0.42 * sc, tz, 0.34 * sc, 0.58 * sc, 0.34 * sc, h(x, y, 80 + i) * 6));
+                pineC.push(FOLIAGE_ON ? FIR_GREENS[Math.floor(tint * FIR_GREENS.length)] : "#1f5f2a");
+              } else {
+                crown.push(m(tx, 0.34 * sc, tz, 0.38 * sc, 0.34 * sc, 0.38 * sc, h(x, y, 80 + i) * 6));
+                crownC.push(FOLIAGE_ON ? LEAF_GREENS[Math.floor(tint * LEAF_GREENS.length)] : "#2f7d32");
+              }
             }
             continue;
           }
@@ -1227,6 +1427,23 @@ function Wilds({ size, occupied }: { size: number; occupied: Map<string, Lot> })
           }
           continue;
         }
+        const round = roundAt.get(key(x, y));
+        if (round) {
+          // A rounded lake corner's dry part gets the same lawn dressing as the empty tiles around it, kept clear of the bank.
+          const dry = (u: number, v: number) => u * u + v * v > 1.16 * 1.16;
+          const spots: [number, number][] = [];
+          for (let i = 0; i < 8 && spots.length < 3; i++) {
+            const u = 0.55 + tileHash(x, y, 90 + i) * 0.4;
+            const v = 0.55 + tileHash(x, y, 100 + i) * 0.4;
+            if (dry(u, v)) spots.push([u, v]);
+          }
+          spots.forEach(([u, v], i) => {
+            const [wx, wz] = roundToWorld(x, y, round.f, u, v);
+            if (i === 0 && tileHash(x, y, 3) < 0.25) rock.push(m(wx, 0.028, wz, 0.08, 0.07, 0.065, tileHash(x, y, 4) * 6));
+            else tuft.push(m(wx, 0.035, wz, 0.03, 0.07, 0.03, tileHash(x, y, 30 + i) * 6));
+          });
+          continue;
+        }
         if (occupied.has(key(x, y))) continue;
         const r = tileHash(x, y);
         const jx = x + 0.2 + tileHash(x, y, 1) * 0.6;
@@ -1236,7 +1453,7 @@ function Wilds({ size, occupied }: { size: number; occupied: Map<string, Lot> })
           rock.push(m(jx, sc * 0.4, jz, sc * 1.3, sc, sc, tileHash(x, y, 4) * 6));
           if (tileHash(x, y, 5) < 0.5) rock.push(m(jx + 0.12, 0.025, jz + 0.08, 0.05, 0.04, 0.05, 1));
         } else if (r < 0.2) {
-          bush.push(m(jx, 0.08, jz, 0.16, 0.13, 0.16));
+          bush.push(m(jx, 0.08, jz, 0.18, 0.13, 0.18, tileHash(x, y, 7) * 6));
         }
         // Grass tufts on most empty tiles.
         const tufts = Math.floor(tileHash(x, y, 6) * 3);
@@ -1245,8 +1462,8 @@ function Wilds({ size, occupied }: { size: number; occupied: Map<string, Lot> })
         }
       }
     }
-    return { rock, tuft, bush, trunk, crown, pine };
-  }, [size, occupied]);
+    return { rock, tuft, bush, trunk, crown, pine, crownC, pineC };
+  }, [size, occupied, rounds]);
   useLayoutEffect(() => {
     for (const [ref, list] of [
       [rockRef, parts.rock],
@@ -1259,6 +1476,12 @@ function Wilds({ size, occupied }: { size: number; occupied: Map<string, Lot> })
       const mesh = ref.current;
       if (!mesh) continue;
       list.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
+      const colors = ref === crownRef ? parts.crownC : ref === pineRef ? parts.pineC : null;
+      if (colors) {
+        const c = new THREE.Color();
+        colors.forEach((hex, i) => mesh.setColorAt(i, c.set(hex)));
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
       mesh.count = list.length;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
@@ -1270,18 +1493,15 @@ function Wilds({ size, occupied }: { size: number; occupied: Map<string, Lot> })
   return (
     <>
       <instancedMesh key={`r${cap(parts.rock.length)}`} ref={rockRef} args={[OCTA, WILD.rock, cap(parts.rock.length)]} castShadow raycast={none} />
-      <instancedMesh key={`t${cap(parts.tuft.length)}`} ref={tuftRef} args={[TUFT, WILD.tuft, cap(parts.tuft.length)]} raycast={none} />
-      <instancedMesh key={`b${cap(parts.bush.length)}`} ref={bushRef} args={[CROWN, WILD.bush, cap(parts.bush.length)]} castShadow raycast={none} />
+      <instancedMesh key={`t${cap(parts.tuft.length)}`} ref={tuftRef} args={[GRASS, WILD.tuft, cap(parts.tuft.length)]} raycast={none} />
+      <instancedMesh key={`b${cap(parts.bush.length)}`} ref={bushRef} args={[LEAF_BUSH, WILD.bush, cap(parts.bush.length)]} castShadow raycast={none} />
       <instancedMesh key={`k${cap(parts.trunk.length)}`} ref={trunkRef} args={[TRUNK, WILD.trunk, cap(parts.trunk.length)]} raycast={none} />
-      <instancedMesh key={`c${cap(parts.crown.length)}`} ref={crownRef} args={[CROWN, WILD.crown, cap(parts.crown.length)]} raycast={none} />
-      <instancedMesh key={`p${cap(parts.pine.length)}`} ref={pineRef} args={[PINE_WILD, WILD.pine, cap(parts.pine.length)]} raycast={none} />
+      <instancedMesh key={`c${cap(parts.crown.length)}`} ref={crownRef} args={[LEAF_CROWN, WILD.crown, cap(parts.crown.length)]} raycast={none} />
+      <instancedMesh key={`p${cap(parts.pine.length)}`} ref={pineRef} args={[FIR, WILD.pine, cap(parts.pine.length)]} raycast={none} />
     </>
   );
 }
 
-const TUFT = new THREE.ConeGeometry(0.5, 1, 4);
-const TRUNK = new THREE.CylinderGeometry(0.5, 0.5, 1, 6);
-const PINE_WILD = new THREE.ConeGeometry(0.5, 1, 6);
 
 // ---------------------------------------------------------------------------
 // Traffic: a few cars wander the road network, keeping to the right-hand lane.

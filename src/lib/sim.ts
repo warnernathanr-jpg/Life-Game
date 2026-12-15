@@ -65,6 +65,8 @@ export type Place = {
   school: boolean;
   /** The road tile people use to come and go (null: no road beside it, nobody can get there). */
   entrance: Tile | null;
+  /** Which joined stretch of road the entrance is on (-1: none). People only work or study where they can drive to. */
+  net: number;
 };
 
 export type Citizen = {
@@ -94,10 +96,29 @@ function entranceOf(l: Lot, roads: Set<string>): Tile | null {
 export function placesFrom(lots: Lot[], types: Pick<BuildingTypeRow, "id" | "name" | "category" | "population" | "jobs">[]): Place[] {
   const byId = new Map(types.map((t) => [t.id, t]));
   const roads = new Set(lots.filter((l) => isRoadType(l.type_id)).map((l) => key(l.x, l.y)));
+  // Number each joined stretch of road.
+  const netOf = new Map<string, number>();
+  for (const start of roads) {
+    if (netOf.has(start)) continue;
+    const id = netOf.size;
+    const stack = [start];
+    netOf.set(start, id);
+    while (stack.length) {
+      const [x, y] = stack.pop()!.split(",").map(Number);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = key(x + dx, y + dy);
+        if (roads.has(k) && !netOf.has(k)) {
+          netOf.set(k, id);
+          stack.push(k);
+        }
+      }
+    }
+  }
   const out: Place[] = [];
   for (const l of lots) {
     const t = byId.get(l.type_id);
     if (!t || t.category === "road" || t.category === "landscape") continue;
+    const entrance = entranceOf(l, roads);
     out.push({
       id: l.id,
       typeId: t.id,
@@ -111,15 +132,96 @@ export function placesFrom(lots: Lot[], types: Pick<BuildingTypeRow, "id" | "nam
       shop: t.category === "commercial",
       park: RECREATION_IDS.has(t.id),
       school: SCHOOL_IDS.has(t.id),
-      entrance: entranceOf(l, roads),
+      entrance,
+      net: entrance ? (netOf.get(key(entrance.x, entrance.y)) ?? -1) : -1,
     });
   }
   // Stable order (by position) so people and jobs don't reshuffle when unrelated things change.
   return out.sort((a, b) => a.y - b.y || a.x - b.x || a.id.localeCompare(b.id));
 }
 
-/** Residents of every home (capped), with jobs at reachable workplaces and school places for children. */
-export function citizensFrom(places: Place[]): Citizen[] {
+/** A resident's id, name and looks (job and school are filled in by populationFrom). */
+function person(h: Place, i: number, age: number, last: string): Citizen {
+  const seed = hashString(`${h.id}:${i}`);
+  return {
+    id: `${h.id}:${i}`,
+    name: `${FIRST[seed % FIRST.length]} ${last}`,
+    age,
+    homeId: h.id,
+    workId: null,
+    schoolId: null,
+    shirt: SHIRTS[(seed >>> 4) % SHIRTS.length],
+    car: CARS[(seed >>> 8) % CARS.length],
+    seed,
+  };
+}
+
+/** Homes up to this size hold one family; bigger ones (duplexes, apartments) hold several households. */
+const ONE_FAMILY_MAX = 6;
+
+/**
+ * Everyone who lives in a home (its full population), the same people every time. Only some of them are simulated
+ * walking around (see citizensFrom); they're always the first ones of this list, so names and ages match.
+ * A house is one family (two adults, then children and the odd grandparent or roommate). Bigger buildings are split
+ * into households of 1–5 (singles, couples, families), so an apartment block is mostly adults, about 1 in 4 a child.
+ */
+export function residentsOf(h: Place): Citizen[] {
+  const r = rng(hashString(h.id));
+  const out: Citizen[] = [];
+  if (h.homes <= ONE_FAMILY_MAX) {
+    const family = LAST[Math.floor(r() * LAST.length)];
+    for (let i = 0; i < h.homes; i++) {
+      const age = i < 2 ? 22 + Math.floor(r() * 45) : r() < 0.7 ? 5 + Math.floor(r() * 13) : 18 + Math.floor(r() * 70);
+      const last = i < 3 || r() < 0.6 ? family : LAST[Math.floor(r() * LAST.length)];
+      out.push(person(h, i, age, last));
+    }
+    return out;
+  }
+  while (out.length < h.homes) {
+    const family = LAST[Math.floor(r() * LAST.length)];
+    const roll = r();
+    const size = Math.min(h.homes - out.length, roll < 0.25 ? 1 : roll < 0.55 ? 2 : roll < 0.75 ? 3 : roll < 0.92 ? 4 : 5);
+    const head = 22 + Math.floor(r() * 60); // 22–81: some households are retirees
+    for (let k = 0; k < size; k++) {
+      const i = out.length;
+      if (k === 0) out.push(person(h, i, head, family));
+      else if (k === 1) out.push(person(h, i, Math.max(20, Math.min(90, head - 4 + Math.floor(r() * 9))), r() < 0.8 ? family : LAST[Math.floor(r() * LAST.length)]));
+      else if (r() < 0.75 && head < 60) out.push(person(h, i, 5 + Math.floor(r() * 13), family));
+      else out.push(person(h, i, 18 + Math.floor(r() * 70), r() < 0.5 ? family : LAST[Math.floor(r() * LAST.length)]));
+    }
+  }
+  return out;
+}
+
+/**
+ * How many of each home's residents are simulated, at most MAX_CITIZENS in all, shared in proportion to home size
+ * (rounded down, then the spare places go to homes with nobody yet, biggest leftover first). In a big city some small
+ * homes get no walkers, rather than the biggest buildings (late in position order) being left empty as they were.
+ */
+export function simulatedCounts(homes: Place[]): number[] {
+  const total = homes.reduce((s, h) => s + h.homes, 0);
+  if (total <= MAX_CITIZENS) return homes.map((h) => h.homes);
+  const share = MAX_CITIZENS / total;
+  const counts = homes.map((h) => Math.floor(h.homes * share));
+  let left = MAX_CITIZENS - counts.reduce((s, n) => s + n, 0);
+  const order = homes
+    .map((h, i) => ({ i, rest: h.homes * share - counts[i], empty: counts[i] === 0 }))
+    // Homes with nobody yet first, then the biggest leftover share; ties keep position order.
+    .sort((a, b) => Number(b.empty) - Number(a.empty) || b.rest - a.rest || a.i - b.i);
+  for (const o of order) {
+    if (left <= 0) break;
+    counts[o.i] += 1;
+    left -= 1;
+  }
+  return counts;
+}
+
+/**
+ * Everyone in the city (every resident of every home), with a school place for children and a job for working-age
+ * adults (18–66, not studying, home beside a road) at a reachable workplace with an open job. Jobs are handed out in a
+ * seeded shuffled order of people, so when jobs run short the unemployed are spread over the city.
+ */
+export function populationFrom(places: Place[]): Citizen[] {
   const homes = places.filter((p) => p.homes > 0);
   const workplaces = places.filter((p) => p.jobs > 0 && p.entrance);
   const schoolsOf = (id: string) => places.filter((p) => p.typeId === id && p.entrance);
@@ -127,52 +229,49 @@ export function citizensFrom(places: Place[]): Citizen[] {
   const high = schoolsOf("high_school");
   const universities = schoolsOf("university");
   const openJobs = new Map(workplaces.map((w) => [w.id, w.jobs]));
-  const out: Citizen[] = [];
-  const total = homes.reduce((s, h) => s + h.homes, 0);
-  const share = total > MAX_CITIZENS ? MAX_CITIZENS / total : 1;
-  for (const h of homes) {
-    const r = rng(hashString(h.id));
-    const n = Math.max(1, Math.round(h.homes * share));
-    const family = LAST[Math.floor(r() * LAST.length)];
-    for (let i = 0; i < n && out.length < MAX_CITIZENS; i++) {
-      // Two adults, then children and the odd grandparent or roommate.
-      const age = i < 2 ? 22 + Math.floor(r() * 45) : r() < 0.7 ? 5 + Math.floor(r() * 13) : 18 + Math.floor(r() * 70);
-      const last = i < 3 || r() < 0.6 ? family : LAST[Math.floor(r() * LAST.length)];
-      const seed = hashString(`${h.id}:${i}`);
-      const c: Citizen = {
-        id: `${h.id}:${i}`,
-        name: `${FIRST[seed % FIRST.length]} ${last}`,
-        age,
-        homeId: h.id,
-        workId: null,
-        schoolId: null,
-        shirt: SHIRTS[(seed >>> 4) % SHIRTS.length],
-        car: CARS[(seed >>> 8) % CARS.length],
-        seed,
-      };
-      // Children 5–13 go to elementary school, 14–17 to high school (elementary if there's none); some young adults study.
-      const pickOf = (list: Place[]) => (list.length ? list[seed % list.length].id : null);
-      if (age >= 5 && age < 14) c.schoolId = pickOf(elementary);
-      else if (age >= 14 && age < 18) c.schoolId = pickOf(high) ?? pickOf(elementary);
-      else if (age >= 18 && age < 23 && universities.length && seed % 2 === 0) c.schoolId = pickOf(universities);
-      if (c.schoolId || age < 18) {
-        // at school, or too young to work
-      } else if (age >= 18 && age < 67 && h.entrance) {
-        // The first workplace (starting from a seeded one) with an open job.
-        for (let k = 0; k < workplaces.length; k++) {
-          const w = workplaces[(seed + k) % workplaces.length];
-          const left = openJobs.get(w.id) ?? 0;
-          if (left > 0) {
-            openJobs.set(w.id, left - 1);
-            c.workId = w.id;
-            break;
-          }
-        }
+  const everyone = homes.flatMap((h) => residentsOf(h));
+  const seekers: Citizen[] = [];
+  const homeById = new Map(homes.map((h) => [h.id, h]));
+  for (const c of everyone) {
+    const { age, seed } = c;
+    // Children 5–13 go to elementary school, 14–17 to high school (elementary if there's none); some young adults study.
+    const home = homeById.get(c.homeId);
+    const pickOf = (all: Place[]) => {
+      const list = all.filter((p) => p.net === home?.net);
+      return list.length ? list[seed % list.length].id : null;
+    };
+    if (age >= 5 && age < 14) c.schoolId = pickOf(elementary);
+    else if (age >= 14 && age < 18) c.schoolId = pickOf(high) ?? pickOf(elementary);
+    else if (age >= 18 && age < 23 && universities.length && seed % 2 === 0) c.schoolId = pickOf(universities);
+    if (!c.schoolId && age >= 18 && age < 67 && home?.entrance) seekers.push(c);
+  }
+  seekers.sort((a, b) => a.seed - b.seed || a.id.localeCompare(b.id));
+  for (const c of seekers) {
+    // The first workplace (starting from a seeded one) with an open job.
+    for (let k = 0; k < workplaces.length; k++) {
+      const w = workplaces[(c.seed + k) % workplaces.length];
+      if (w.net !== homeById.get(c.homeId)?.net) continue;
+      const left = openJobs.get(w.id) ?? 0;
+      if (left > 0) {
+        openJobs.set(w.id, left - 1);
+        c.workId = w.id;
+        break;
       }
-      out.push(c);
     }
   }
-  return out;
+  return everyone;
+}
+
+/** The residents simulated walking around (at most MAX_CITIZENS, shared by home size), taken from the whole population. */
+export function citizensFrom(places: Place[], everyone: Citizen[] = populationFrom(places)): Citizen[] {
+  const homes = places.filter((p) => p.homes > 0);
+  const counts = new Map(simulatedCounts(homes).map((n, i) => [homes[i].id, n]));
+  const taken = new Map<string, number>();
+  return everyone.filter((c) => {
+    const n = taken.get(c.homeId) ?? 0;
+    taken.set(c.homeId, n + 1);
+    return n < (counts.get(c.homeId) ?? 0);
+  });
 }
 
 // ---------------------------------------------------------------------------

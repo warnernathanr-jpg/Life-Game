@@ -2,6 +2,7 @@
 // Use these instead of emojis. Icons are decorative (aria-hidden) unless given a label.
 import {
   Award,
+  Rainbow,
   Umbrella,
   FerrisWheel,
   TowerControl,
@@ -65,6 +66,14 @@ import {
   createLucideIcon,
   type LucideIcon,
   type LucideProps,
+  BookMarked,
+  Carrot,
+  Croissant,
+  Dog,
+  Mail,
+  Pill,
+  Recycle,
+  Sun,
 } from "lucide-react";
 
 // Road icons drawn in Lucide's style (24×24, 2px round strokes), seen from above, so each kind is easy to tell apart.
@@ -119,6 +128,11 @@ export const TrafficLightIcon = createLucideIcon("traffic-light", [
   ["circle", { cx: "12", cy: "13", r: "1.2", key: "g" }],
   ["path", { d: "M12 17v5", key: "pole" }],
 ]);
+/** Rounded lake corner: a quarter circle of water with a ripple. */
+export const LakeRoundIcon = createLucideIcon("lake-round", [
+  ["path", { d: "M3 3h18A18 18 0 0 1 3 21z", key: "shape" }],
+  ["path", { d: "M6 9c1.3-.8 2.7-.8 4 0s2.7.8 4 0", key: "ripple" }],
+]);
 /** Bridge: a road deck over water. */
 export const BridgeRoadIcon = createLucideIcon("bridge-road", [
   ["path", { d: "M2 10h20", key: "deck" }],
@@ -151,18 +165,26 @@ const BUILDING: Record<string, LucideIcon> = {
   hotel: Hotel,
   mall: ShoppingBag,
   office: Building2,
+  bakery: Croissant,
+  bookstore: BookMarked,
+  pharmacy: Pill,
+  farmers_market: Carrot,
   // Industrial
   small_factory: Factory,
   workshop: Hammer,
   factory: Factory,
   warehouse: Warehouse,
   distribution: Truck,
+  recycling: Recycle,
+  solar_farm: Sun,
   // Services
   city_hall: Landmark,
   police: Siren,
   fire_station: Flame,
   hospital: Hospital,
   clinic: Stethoscope,
+  advocacy_center: Rainbow,
+  post_office: Mail,
   // Knowledge
   school: School,
   high_school: Backpack,
@@ -170,6 +192,7 @@ const BUILDING: Record<string, LucideIcon> = {
   library: BookOpen,
   // Recreation
   park: Trees,
+  dog_park: Dog,
   court: BasketballIcon,
   garden: Flower2,
   central_park: Trees,
@@ -205,6 +228,7 @@ const BUILDING: Record<string, LucideIcon> = {
   traffic_light: TrafficLightIcon,
   tree: TreePine,
   water: Droplets,
+  lake_round: LakeRoundIcon,
 };
 
 const GROUP: Record<string, LucideIcon> = {

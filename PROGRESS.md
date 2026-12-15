@@ -3,7 +3,7 @@
 Where the project stands. Read with [PROJECT.md](./PROJECT.md) at the start of every session, and update this file
 when a piece of work is finished.
 
-_Last updated: 2026-12-12_
+_Last updated: 2026-12-15_
 
 ## Done
 
@@ -273,6 +273,10 @@ _Last updated: 2026-12-12_
   where, arrival time; a yellow marker follows them and their destination is outlined. Tapping a **home** lists who lives
   there, a **workplace** who works there, a **school** its students; "Find →" opens that person's card.
 - Fix: the ground grid lines took every tap first (a line's hit area is a tile wide); they now ignore taps.
+- Fix (2026-12-12): in big cities a High-Rise showed 1 or no residents. The 80 simulated walkers were handed out in map
+  order with at least one per home, so small homes used them all up before the apartments. Now they're shared in
+  proportion to home size (`simulatedCounts`), and tapping a home lists its whole population (`residentsOf`); only the
+  ones out walking have "Find →".
 - **In-app confirmations** (`src/components/confirm.tsx`, `useConfirm()`) replace the browser's popups: demolish, bulldoze,
   buy land, delete task, give up focus. Escape cancels without also leaving full screen.
 - Bridges' Demolish button says "Take down (back to water)" (it showed a refund it doesn't give).
@@ -959,15 +963,294 @@ _Last updated: 2026-12-12_
   session; `am_admin()` shows the link. Migration `20261128190000_admin.sql` (applied live). 6 pgTAP tests (`admin.test.sql`,
   395 total; the local `auth.users` stand-in now has `created_at` / `last_sign_in_at`).
 
-### 68. Goals earn area points (2026-12-12)
+### 68. Rounded lake ends (2026-12-11)
+- **Rounded Lake End** (Landscape, 8 coins, 1x1): a half circle of water placed like a building. Its flat edge faces the pond
+  beside it automatically (north, east, south, west order) and **Rotate** in its panel turns it a quarter turn (saved with
+  `set_building_facing`); it can be moved. The water is part of the pond's surface (same shader, shallows follow the curve)
+  with a grassy bank, rocks and reeds along the curve and no bank where it joins the pond (`src/lib/lakes.ts`, `Water` in
+  `city-3d.tsx`). Counts toward land value like water.
+- Migration `20261211000000_lake_round.sql` (`lake_round` type; `buy_building` / `move_building` accept it, other landscape
+  stays painted; applied live). 7 pgTAP tests (`lake_round.test.sql`), 3 unit tests (`lakes.test.ts`).
+
+- **Desktop click-and-drag fixed** (2026-12-11): dragging the map with a mouse did nothing (no pan, no rotate). The `MapControls`
+  `onChange` was a new function every render, and drei reconnects the controls when it changes, which dropped the drag as soon as
+  the hover tile changed. It's now a stable `useCallback` (`keepOverCity` in `city-3d.tsx`). Checked in headless Chrome at 1280px:
+  left-drag pans, right-drag rotates.
+
+- **Reworked into a corner piece** (2026-12-11, owner's feedback): now **Rounded Lake Corner**. The water edge curves from one
+  corner of the tile to the opposite one (a quarter circle of radius 1), and its two straight sides join the lake, so a lake's
+  square corners look rounded and blended. It turns itself so both water sides meet water (other corner tiles count, so four
+  corners make a round pond); Rotate turns it a quarter turn. Migration `20261211010000_lake_corner.sql` renames it.
+
+- **Corner banks blend in** (2026-12-11, owner's feedback): the grassy bank along a corner's curve is one smooth strip (top, a low
+  edge toward the lawn and one toward the water) at the same width, height and inset as the straight banks, so it meets the
+  neighbouring water tiles' banks with no gaps or steps; the corner's dry part gets the same grass tufts (and sometimes a
+  rock) as the empty lawn around it (`Wilds` gets the corners).
+
+### 69. LGBT Advocacy Center (2026-12-11)
+- New **Services** building **LGBT Advocacy Center** (`advocacy_center`, 2x1, 260 coins, 6 jobs, +8 happiness, unlocks at 300
+  Personal points). 3D model: a two-story center with a rainbow band across its front, windows on every side, a door with a
+  canopy, a **Pride flag** on a pole by the entrance (`PrideFlag` in `models-catalog.tsx`) and a small garden with benches,
+  planters and a tree; walls and roof follow the Colors menu, the flag and band stay rainbow. Icon: Lucide `Rainbow`.
+- Migration `20261211020000_advocacy_center.sql`; 5 pgTAP tests (`advocacy_center.test.sql`).
+
+### 70. Cities with more than 1,000 buildings load fully (2026-12-11)
+- The city screen read `placed_buildings` in one request, and the API caps a response at 1,000 rows (`max_rows`).
+  A player with 1,031 buildings lost his newest 31 from the map: they didn't show, and their tiles looked empty but
+  refused new buildings (`lot_taken`). `src/app/(game)/city/load.tsx` now reads them in pages of 1,000.
+
+### 71. Phone tab bar reaches the bottom edge (2026-12-11)
+- In the iPhone home-screen app the bottom tab bar stopped short of the screen edge, with a strip of page background under it
+  (recent iOS can end `position: fixed; bottom: 0` at the top of the home-indicator area). The bar now has a strip of its own
+  color hanging below it (`after:` in `nav.tsx`), and in the home-screen app on phones the page background is the bar color
+  (`globals.css`). Bar height and icon positions unchanged.
+
+### 72. Graphics upgrade: real shadows, sky and haze, post effects, fast big cities (2026-12-12)
+- **Shadows were barely drawn**: the sun's target isn't in the scene, so it aimed at (0, 0, 0), and the shadow camera's bounds
+  were set as props but its projection was never rebuilt (default ±5). `DayNight` now updates both. Daylight sun comes low from
+  the west-southwest so shadows fall away to the side of the default view; soft PCF shadows (radius 3), 4096 map (2048 on phones)
+  fitted to the city.
+- **Lighting and atmosphere** (`city/graphics.tsx`): a blue sky gradient (the 3D sky no longer follows the color theme), distance
+  haze that starts just past the city wherever the camera is, a faint image-based fill (`RoomEnvironment`, intensity 0.12),
+  weaker hemisphere fill and a stronger warm sun; tiled grass texture on the land and the forest beyond. The water shader is tone
+  mapped like everything else (colors retuned to look as before).
+- **Batched buildings**: every static building mesh is drawn as one `InstancedMesh` per (geometry, material), rebuilt when `lots`
+  changes; the originals stay invisible in the scene so taps still find buildings (three's raycaster ignores `visible`).
+  Animated parts (zoo animals, fountain water, park rides, airplanes) and markers sit under `userData.noBatch` groups. A generated
+  50x50 city (1,713 lots): ~31,800 → ~460 draw calls a frame; rebuild ~20 ms (the React re-render costs more).
+- **Post-processing** (`@react-three/postprocessing`): ambient occlusion (N8AO, half res), light bloom, tilt-shift, ACES tone
+  mapping (renderer tone mapping off meanwhile), slight desaturation and contrast, vignette, SMAA. **Settings → City graphics**:
+  Auto (default), High, Standard (`src/lib/graphics.ts`, `lifecity.gfx`). Auto measures the frame rate during the first ~2.5 s
+  of continuous animation; under 40 fps the effects go off and the device is remembered (`lifecity.gfx.auto`).
+- Checked with a generated city in headless Chrome (software WebGL) at 390px and 1100px: renders, taps select the building
+  under the pointer with batching on, add/remove rebuilds the batch, auto mode falls back on a slow renderer. Not checked on a
+  real phone GPU. The render harness used (no database) is in project files `graphics/rig/`.
+
+### 73. Lake shores join the lawn everywhere (2026-12-12)
+- The grassy bank around ponds is one surface built by `lakeBanks()` (`src/lib/lake-banks.ts`, 4 unit tests) instead of boxes:
+  a strip along every edge where water meets lawn, mitred at outer corners (no overlap), a quarter circle at inner corners
+  (lawn poking into a pond, which used to leave a notch), and the curve of rounded lake corners. No bank where a road meets
+  the water, as before.
+- It starts with the lawn's own color and grass texture (same placement as the ground) and fades to a lusher green at the
+  water, lit like the flat lawn, so there is no visible join; it sits just above the water with a lawn-colored skirt down to
+  the ground. Rocks and reeds unchanged.
+- Water mesh: each quad is split along the diagonal through its deepest corner; at outer corners the other diagonal made a
+  triangle with all three corners on the shore, which painted a pale foam wedge past the bank.
+
+### 74. Building detail: framed windows, doors, surface textures (2026-12-12)
+- Inside a building model (`BuildingSurfaces` context in `models.tsx`), thin window-colored boxes become **framed windows** (white
+  frame, glazing bars, a sill on small ones, dark reflective glass) and thin door-colored boxes **doors** with a frame, brass knob and a
+  step. Works for all models at once, no per-model edits.
+- **Surface detail in the shader** (`city/building-looks.ts`, from world position, so no UVs and it survives batching): lap siding on
+  low walls, faint floor bands on tall ones, shingle rows on roofs (`Roof`, sloped roofs, townhome gables: `mat(c, { roof: true })`),
+  a window grid on tower glass (`metal`), streaked glass on windows. Lines fade out when closer than ~2 pixels (no shimmer zoomed out).
+  Lawns, paving and water colors (`PLAIN_COLORS`) and statues / landmarks (`NO_SURFACE_IDS`) stay plain; roads, vehicles and markers
+  never use it (only `mat(..., { surface })` does).
+- Cost: same draw calls (~330 on a 24×24 test city), about a third more triangles. Checked every model in headless Chrome (rig in
+  project files `graphics/rig/`, `?extra=1` lays out all models); not checked on a real phone.
+
+### 75. Event tracking and a faster first run (2026-12-12)
+- **Events** (`public.events`, migration `20261212000000_events.sql`, applied live): the app logs small named events through
+  `track_event()` (security definer, never raises; no one can read or write the table directly). Browser events go to
+  `POST /api/t` (`src/lib/analytics.ts`, `navigator.sendBeacon`), server events from actions via `track()` in `src/lib/track.ts`
+  (runs in `after()`, so it never slows a response). A visitor id (`lifecity.aid`) and a session id (new after 30 minutes idle)
+  live in localStorage; the sign-up form sends the visitor id so landing → sign-up → account joins up. Signed-out visitors may only
+  log `landing_view`, `signup_view`, `login_view`, `signup_submit`, `signup_error`, `session_start`.
+- Logged: `session_start` (referrer, standalone, mobile, utm_source), `page_view`, `sign_up`, `tutorial_shown` / `tutorial_cta` /
+  `tutorial_skip` (step), `starter_task_added`, `task_added` (repeat, difficulty, area, from), `task_add_error`, `task_completed`
+  (from tasks / guide), `task_complete_error`, `building_placed`, `tiles_built`, `build_failed` (type, error code),
+  `reward_claimed`, `prompt_shown` / `prompt_dismissed`.
+- **Admin**: "New player funnel, last 30 days" (`admin_funnel()`: signed up → tapped the guide → added a task → checked one off
+  within an hour → ever → placed a building → came back another day, plus visitor steps before sign-up) and "Events, last 7 days"
+  (`admin_events()`). Most funnel steps come from the game tables, so they cover players from before tracking too.
+- **First run**: the Getting started card's first step is "Pick your first task" with four one-tap starter habits
+  (`STARTER_TASKS`, daily, easy: water, make bed, 10-minute walk, read 10 minutes) or "Or write your own"; the second step shows that
+  task in the card with **Done · +10**, so a new player can earn coins in two taps without leaving the City page. The home-screen
+  popup waits until the first check-off while the guide is active. In full screen the coach's first step links back to the card.
+
+### 76. Realistic buildings, part 1: real materials everywhere, rebuilt homes and towers (2026-12-12)
+- **Materials** on every building (`city/building-looks.ts`): each building gets a wall material from its kind (`wallFor()`): brick
+  (six brick colors) on townhouses, apartments, schools, fire stations and many shops; stone on civic buildings (bank, city hall,
+  library, police, university, high school); concrete panels on towers, hotels, hospitals and big venues; ribbed metal on
+  industry and transport; lap siding, brick or stucco on other homes. All drawn in the shader with a little bump, a darker
+  weathered band near the ground and faint streaks; roofs get tiles with bump. Windows and tower glass reflect a sky picture
+  (`setSkyReflection()` from `graphics.tsx`). Brick and line detail fades out when zoomed out (no shimmer).
+- **Rebuilt models** (`city/models-arch.tsx`, used instead of the old ones where a type has one): Small Cottage, Starter House,
+  Suburban House (garage with its own roof, portico), Townhouse (stoop, transom, dormer; joined rows share walls and roof),
+  Apartment Building (stone base, entrance canopy, windows on all sides, balconies, cornice, rooftop AC and water tank),
+  Convenience Store and Coffee Shop (striped awnings, sign lettering, parapets, patio umbrellas), Office Tower (glass lobby,
+  vertical fins, crown) and High-Rise (corner columns, balconies, rooftop tank). Gable roofs have overhangs, fascia and gutters;
+  homes have foundations, shutters and capped chimneys. Everything is built from shared shapes, so batching still applies.
+- Cost on a 24x24 test city (standard quality): 369 → 534 draw calls, 349k → 428k triangles (still far under the ~31,800 calls
+  before batching). Rest of the buildings follow in later parts.
+
+### 77. Everyone gets a job or school place; only working-age adults count as workers (2026-12-12)
+- **Households**: homes over 6 residents are split into households of 1–5 (singles, couples, families), so about 1 in 4
+  residents of an apartment block or high-rise is a child (before, ~70% of a big building were children).
+- **Every resident** gets a school place or a job (`populationFrom()` in `src/lib/sim.ts`), handed out in a seeded order so
+  unemployment is spread over the city; the 80 simulated walkers are taken from that list. Home, school and workplace cards
+  list everyone, and workplaces show "N of M jobs filled" (before, only walkers had jobs, so many fully staffed workplaces
+  said nobody worked there).
+- **Jobs and schools by road**: people only work or study where their home's road joins the workplace's road
+  (`Place.net`, joined stretches numbered in `placesFrom()`).
+- **City Stats**: only working-age adults (`WORKER_SHARE` = 60% of residents) look for work and staff businesses; children,
+  retirees and students no longer count as unemployed. Unemployment, worker shortage, the jobs part of city health and the
+  share of graduates use workers. Population tile shows "N workers · M looking for work". 1 sim test; cityStats tests updated.
+
+### 78. Realistic buildings, part 2: shops, civic and services (2026-12-12)
+- Rebuilt models in `city/models-arch.tsx`: **Duplex** (shared gable roof, two porches, shutters, chimneys), **Grocery Store**
+  (raised sign with lettering, glazed front with mullions, canopy, parking lines, rooftop AC), **Restaurant** (tall windows with
+  transoms, striped awning, sign, patio umbrellas, kitchen vent), **Clothing Store** (two storeys, display window, awning, flower
+  boxes), **Bank** (steps, columns with bases and capitals, gold sign, temple pediment), **Hotel** (glass lobby, gold-edged canopy,
+  window grid on all sides, roof sign), **Movie Theater** (marquee with letter board and bulbs, blade sign, poster cases),
+  **Police** (stone, blue sign and lamps, flag, parked police car), **Fire Station** (brick, framed bay doors, hose tower with
+  louvres), **Medical Clinic** (glass entrance and canopy, red cross, two-part block) and **Hospital** (window bands, wing tower,
+  helipad, emergency canopy and ambulance). New helpers: `Pediment`, `Steps`, `Parapet`, `Letters`, `WinRow`, `SideRow`, `Car`.
+- `B` takes `wall` to use the building's wall material on fixed-color walls (fire station brick, police / bank stone). Fixed
+  colors still give way to a picked color scheme.
+
+### 79. Realistic buildings, part 3: industry, schools, recreation and transport (2026-12-12)
+- Rebuilt models in `city/models-arch.tsx`: **Small Factory**, **Workshop** and **Manufacturing Plant** (sawtooth roofs with
+  north-light glazing, roll-up doors, banded chimneys; the plant gets silos and a pipe bridge), **Warehouse** and **Distribution
+  Center** (raised loading docks with bumpers, canopies, skylights, trucks, painted bay lines), **High School** (entrance block
+  with pediment and steps, windows all round, track with goals, flag), **Library** and **Museum** (columns with bases and
+  capitals, inscriptions, pediments, banners, planters), **Community Center** (gable, porch, sign, garden circle), **Gym**
+  (stepped roof, glass front with mullions, sign) **Bus Station** (platform canopy, benches, timetable) and **Parking Garage**
+  (deck edges, columns, cars on each level, stair tower with the P sign). New helpers: `RollDoor`, `Stack`, `Truck`.
+- **High-Rise** without the terraces (owner didn't like them): a slim slab edge under every floor instead.
+
+### 80. Realistic trees, bushes, grass and flower beds (2026-12-12)
+- Every tree in the game (tree tiles, parks, lots, the forest past the edge) is built from a few shared shapes in
+  `city/foliage.ts`: broadleaf crowns are clumps of bumpy lobes whose normals lean toward the crown's centre (lit as one soft
+  mass), with the odd tall crown; firs are four stacked tiers with ragged, drooping rims; trunks taper; birches (white bark)
+  for the light greens. Species, size and turn vary with each tree's spot; the bright crown colors map onto natural greens.
+- **Leaf shader** ("leaf" in `building-looks.ts`): leaf clusters and darker hollows from 3D noise, warmer sunlit tops, darker
+  undersides and a fine grain up close, fading out when zoomed out. The forest gets a green per tree (instance colors).
+- Bushes on house lots, wild bushes and shrubs are leafy clumps; grass tufts are blade clusters; garden-park flower beds are
+  leafy plants with blossoms (following a picked color scheme).
+- Cost (standard quality): 50x50 test city 729 → 757 draw calls, 2.17M → 2.40M triangles; a 10x10 city with lots of forest
+  313 → 325 calls, 175k → about 400k triangles. `/dev-render?tree=none|shape|real` compares. Not checked on a real phone.
+- **Fix (2026-12-12)**: gable roofs on the rebuilt homes looked detached: the shared prism under them was wound inside out, so its
+  gable-end triangles were culled and you could see under the roof. Forest trees past the edge had trunks too short for the new
+  crowns (crowns floated); trunks now reach into them, and tile trees' crowns sit a little lower.
+- **Starter homes' fronts** (2026-12-12, owner's request): the Small Cottage and Starter House have no driveway pad any more; every
+  house's front walk lines up with its door (`HOUSE_LAYOUT` in `lot-dressing.tsx`), and the front bush sits in the corner away from
+  the door instead of in front of it.
+- **Roads flush with the ground** (2026-12-12, owner's request): roads, bridges, street lights, road controls and all traffic sit
+  0.024 lower (`ROAD_DROP` in `city-3d.tsx`), so the asphalt is level with the lawn instead of on a raised slab; curbs are a lower
+  step (0.03) and walkers stand on the lowered sidewalk.
+
+### 81. Day and night on the player's real clock (2026-12-12; removed the same day, see the end of this item)
+- The 3D city's light follows the player's **real local time** (`useSun()` in `city/day-night.tsx`, checked every minute and when
+  the app comes back to the front). Sunrise and sunset come from the date (`src/lib/sun.ts`: about 40° latitude, ~9.3 h days
+  in December to ~14.7 h in June, flipped for southern time zones, an hour later during daylight saving), 4 unit tests.
+- The sun rises in the east, crosses the south and sets in the south-west (kept on the side the default view looks from, so
+  visible walls catch the low light), higher in summer; shadows never longer than a 7° sun. Around sunrise and sunset the light,
+  sky, clouds and ponds turn golden; at night a cool moonlight and brighter sky fill keep the city readable.
+- **Sky** (`graphics.tsx`): the gradient, haze color, image light and exposure follow the time of day, with stars at night.
+- **After dark**: about 6 in 10 windows light up warm (per window, seeded by its position, in the window shader in
+  `building-looks.ts`, `setNightLook()`), glass towers light up in patches floor by floor, glass reflections dim, street lights
+  pool light on the road, shop lamps and car lights glow; on High quality lit windows and lamps bloom. No real lights are added:
+  same draw calls day and night (595 vs 596 on the 24x24 test city, Standard).
+- **Removed (2026-12-12, owner's request)**: the city is always daytime again, with the sun from the west about 29° up as before
+  (`useSun()` returns a fixed daylight sun; `src/lib/sun.ts` and the `?time=` preview are gone). The night look in the shaders
+  stays in the code at zero.
+- **Grid lines only while building** (owner's request): the tile grid shows while placing or moving a building, drawing roads,
+  trees or water, bulldozing, putting up road controls or moving the city, and is hidden otherwise (`GRID_MODES` in
+  `city-board.tsx`).
+
+### 82. Rolling hills around the world (2026-12-12)
+- The 50x50 world no longer floats as a square with a soil edge: it sits in **rolling wooded hills** that start low at the
+  world's edge and rise and fade into the haze (`city/surroundings.tsx`, the owner's pick of mountains / hills / coast mockups).
+  One height-field mesh (a grid stretched outward to ±1,050, about 2 units a segment near the world) with the lawn's grass
+  texture over vertex colors, plus about 1,100 instanced trees on the near slopes. Its own haze keeps far ridges readable and
+  fades them out before the far plane. `/dev-render?land=none` hides it.
+- Cost: about 4 draw calls and 120k–170k triangles more (roughly +30% on a small city). Not checked on a real phone.
+
+### 83. Building fixes from the owner's walk-through; bridges show their decks (2026-12-12)
+- **Homes**: the Suburban House and Luxury Home sit on the ground (no raised lawn slab); the Suburban House has a framed panel garage door,
+  its front windows and shutters stay inside the wall and clear of the portico, and its walk lines up with the moved door. The Luxury
+  Home lost its driveway pad and parked car, its door is centred with evenly spaced windows, and its garage door is framed. Townhouses
+  have no dormer ("attic vent"). The Duplex has no parked cars (a walk to each door instead of a full-width drive) and its middle
+  divider stops under the roof. The Apartment Building has no balconies; it and the High-Rise get a framed glass entrance with a
+  canopy (`Entrance` in `models-arch.tsx`) and a walk from the door to the street (`ROW_DOORS` in `lot-dressing.tsx`). The High-Rise
+  stands on a low paved forecourt (was a tall plinth with no way up) and its roof boxes, tank and antenna no longer overlap.
+- **Shops**: no sign band above the awning on the Convenience Store, Coffee Shop, Restaurant and Clothing Store; patio umbrellas clear
+  the awnings; the clothing store's flower boxes sit under the windows and the restaurant's windows lost the transom that clipped them;
+  every small shop's paving reaches its front wall (`SHOP_FRONTS`).
+- **Doors**: glass double doors (`GlassDoors` in `models.tsx`) on the Office Tower (with a walk), Hotel, Movie Theater, Shopping Mall
+  (with a canopy), Medical Clinic and Hospital (whose red banner is gone); City Hall gets a door, windows on every side and a step.
+- **Industry and services**: no banners on the Workshop, Warehouse and Distribution Center; the Warehouse and Distribution Center lost
+  the raised dock in front of their roll-up doors (doors at ground level) and got a door for people. The Manufacturing Plant's silos
+  no longer stand inside the building (piped to the side block). The Fire Station lost its sign over the bays (it overlapped the
+  windows) and got a door on the hose tower. The Bank's entablature and cornice now run over the whole hall, so the temple roof no
+  longer floats over a gap at the back.
+- **Bridges**: since roads were lowered flush with the ground (section 80), bridge decks sat under the water surface and only the
+  railings showed. Bridge tiles now leave out the water, the deck covers the whole tile with the parapets on its edges, a crossing on a
+  bridge leaves its sides open to the cross road, and dirt-road bridges have a wooden deck.
+- Before/after pictures: project files `graphics/fixes/`.
+
+### 84. Natural grass, a fuller Amusement Park (2026-12-12)
+- **Grass**: the dark blotches baked into the grass texture repeated every 4 tiles. The texture now carries only fine blade grain,
+  and every grass surface (your land, the land beyond it, pond banks and the hills) gets its color variation from world-space noise
+  in the shader (`city/grass.ts`, `withGrassVariation()`): lush darker clumps, sunny yellow-green drifts, straw-colored dry spots and
+  small clumps, with warped outlines of many sizes, so nothing repeats.
+- **Amusement Park** redone: a natural lawn behind a clipped hedge, an entrance with ticket booths and flags, a promenade with lamps to
+  a fountain plaza with benches, a roller coaster with two rails, cross ties, sturdier supports and a covered station, a drop tower,
+  spinning teacups, two striped game tents beside the snack stand, and a bigger Ferris wheel on A-frame legs with ten cabins
+  (`park-rides.tsx`). Before/after pictures: project files `graphics/fixes/`.
+
+### 85. Amusement Park fountain, Distribution Center door (2026-12-12)
+- The fountain plaza's brick circle sat at exactly the paving's height, so the two flickered when zooming, and the entrance
+  promenade ran across the plaza. The fountain now stands on top of the paving and the promenade, and the promenade stops at
+  the plaza's edge.
+- **Distribution Center**: the people door overlapped the last roll-up door's frame. The six bays move left (0.4 apart), the door
+  stands on its own stretch of wall at the right end, and the trucks and bay lines line up with the bays.
+  Before/after picture: project files `graphics/fixes/fountain-and-distribution.jpg`.
+
+- **Hospital** (2026-12-12): a window in the tower's top row covered the red cross; that row now leaves the middle free.
+
+### 86. Faster on phones: big-city frame cost, a lighter Standard, Auto that really falls back (2026-12-13)
+- **Big cities' per-frame CPU work**: the ~75,000 hidden building parts kept for taps (the batch draws them) had their matrices
+  recomputed every frame. After each batch build they're frozen (`freezeStatic()` in `graphics.tsx`: static subtrees skip the
+  matrix pass until the next rebuild, which thaws them first). 50x50 test city: matrix pass 16.7 → 2.3 ms a frame on a desktop CPU.
+- **Taps and drags**: each lot checks the ray against a box around its footprint first (`raycast` on the lot group, which stops
+  three from walking into lots the ray misses), so a pointer move no longer tests every hidden part (~10 ms → under 1 ms per move).
+- **Standard quality** (older phones, and where Auto falls back): shadows drawn once and kept until something is built or removed
+  (`StaticShadows`; moving things, under `userData.moving` / `noBatch`, don't cast there), no trees on the hills
+  (`setLiveGfxHigh()` / `liveGfxHigh()` in `src/lib/graphics.ts`), and 1x pixel ratio on touch screens. 50x50: 782 → 441 draw calls,
+  2.66M → 1.34M triangles a frame; a new player's 8x8 city: 516k → 353k triangles at less than half the pixels.
+- **Auto**: the speed test only counted back-to-back frames under a second apart, so a phone too slow for that never fell back.
+  While the city is animating, three frames over a second apart now count as slow too.
+- High quality looks the same (pixel diff of before/after renders: only the moving clouds and water differ).
+
+### 87. Eight more buildings (2026-12-15)
+- New models in `city/models-arch.tsx`: **Bakery** (brick, gable roof, striped awning, round hanging sign, oven chimney),
+  **Bookstore** (painted shop front with gold letters, bay window, two storeys), **Pharmacy** (stucco, glazed front, green cross
+  light box, drive-up window), **Farmers' Market** 2x1 (open timber hall over produce stalls, two umbrella stalls out front),
+  **Post Office** (brick, steps and pediment over the door, blue sign band, flag, mailbox, mail van), **Dog Park** (fenced lawn,
+  dog house, hurdle, tunnel, bench, two dogs), **Recycling Center** 2x1 (metal shed with roll-up doors, colored skips, conveyor,
+  bales) and **Solar Farm** 2x2 (three rows of tilted panels, fence, inverter hut). Icons in `icons.tsx`; shop forecourts in
+  `lot-dressing.tsx`; wall materials in `building-looks.ts`; the dog park counts as a park, the recycling center pollutes a
+  little (0.3), half the pharmacy's jobs need graduates.
+- Catalog rows: migration `20261215000000_more_buildings.sql` (bakery 90 / Personal 50, bookstore 130 / Knowledge 100, pharmacy
+  160 / Health 175, farmers' market 180 / Health 125, post office 180 / Work 100, dog park 70 / Health 50, recycling 200 / Work 200,
+  solar farm 300 / Work 300); 4 pgTAP tests (`more_buildings.test.sql`, not run here). **Not applied live yet**: the buildings
+  appear in the build menu once the owner applies it. Render sheet: project files `graphics/new-buildings/`.
+
+### 88. Goals earn area points (2026-12-12)
 - A checked **goal step** and a **reached goal** now add area points to the goal's life area, as many as the coins they paid
   (steps 10 / 25 / 50 / 100; a goal ten times its tier, from day 3; only the first 20 steps pay). Unchecking, deleting a
   checked step or reopening takes the points back with the coins. Goals without a life area earn coins only. Points are
   worked out live in `private.area_points()`, so changing a goal's area moves its points and deleting a goal removes them.
 - Goals page: "+25 coins and +25 Health points!" after a change, and the add form explains it; the Tasks page's Area points
   card mentions goals. The "Well-rounded" badge still counts task check-offs only.
-- Migration `20261212000000_goal_area_points.sql` (applied live 2026-12-12). 7 pgTAP tests (`goal_area_points.test.sql`), run on local Postgres 16 with
+- Migration `20261212000100_goal_area_points.sql` (applied live 2026-12-12). 7 pgTAP tests (`goal_area_points.test.sql`), run on local Postgres 16 with
   pgTAP and a stand-in `auth` schema.
+
+- **Locked building cards say what they need** (2026-12-15): the build menu showed only the points still missing ("75
+  Knowledge pts"), which read as the building's price in points; a player with 625 Knowledge thought the University (700) should
+  be open. Cards now say "Needs 700 Knowledge · 75 to go" (side list: "Needs 700 Knowledge points (75 to go)").
 
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
@@ -980,7 +1263,7 @@ _Last updated: 2026-12-12_
    landmarks that can't be bought, a timeline of accomplishments. **Phase C**: the 7 city stages (Settlement → Capital)
    and the full catalog (~35 buildings + infrastructure) with 3D models. **Phase D**: construction timers, passive
    income for cosmetics. **Phase E**: friends' cities and seasonal events.
-4. Little cars on roads, day/night lighting, CC0 3D models (e.g. Kenney city kit).
+4. CC0 3D models (e.g. Kenney city kit).
 5. City depth: adjacency effects (shops near homes, industry far from them), small passive income.
 6. Polish: building animations, phone app (PWA) and reminders.
 

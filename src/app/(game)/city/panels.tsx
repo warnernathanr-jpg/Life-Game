@@ -81,7 +81,7 @@ export function Effects({ t }: { t: BuildingTypeRow }) {
   if (t.population) parts.push({ text: `+${t.population}`, Icon: Users, label: "residents" });
   if (t.jobs) parts.push({ text: `+${t.jobs}`, Icon: Briefcase, label: "jobs" });
   if (t.happiness) parts.push({ text: `${t.happiness > 0 ? "+" : "−"}${Math.abs(t.happiness)}`, Icon: Smile, label: "happiness", bad: t.happiness < 0 });
-  if (t.category !== "road" && t.category !== "landscape" && !controlByType(t.id)) parts.push({ text: sizeText(t), label: "lot size" });
+  if (t.category !== "road" && (t.category !== "landscape" || t.id === "lake_round") && !controlByType(t.id)) parts.push({ text: sizeText(t), label: "lot size" });
   return (
     <span className="flex flex-wrap gap-1">
       {parts.map((p) => (
@@ -156,7 +156,7 @@ export function Shop({
                   special
                     ? `${t.name}, ${special.note}`
                     : locked
-                      ? `${t.name}, locked: ${remaining} more ${AREA_BY_ID[t.unlock_area!].label} points`
+                      ? `${t.name}, locked: needs ${t.unlock_points} ${AREA_BY_ID[t.unlock_area!].label} points, ${remaining} to go`
                       : `${t.name}, ${t.cost} coins${short ? ", not enough coins" : ""}`
                 }
                 className={`flex w-full items-start gap-3 rounded-xl border p-2.5 text-left transition ${
@@ -183,7 +183,7 @@ export function Shop({
                     </span>
                   ) : locked ? (
                     <span className="mt-0.5 block text-xs text-muted">
-                      <Lock className="inline size-3" aria-hidden /> {remaining} more <AreaIcon area={t.unlock_area!} className="size-3" /> {AREA_BY_ID[t.unlock_area!].label} points to unlock
+                      <Lock className="inline size-3" aria-hidden /> Needs {t.unlock_points} <AreaIcon area={t.unlock_area!} className="size-3" /> {AREA_BY_ID[t.unlock_area!].label} points ({remaining} to go)
                     </span>
                   ) : (
                     <span className="mt-0.5 block text-xs text-muted">{t.description}</span>
@@ -205,6 +205,7 @@ export function SelectedPanel({
   pending,
   warning,
   canRotate,
+  rotateLabel,
   onRotate,
   upgrade,
   onUpgrade,
@@ -224,6 +225,8 @@ export function SelectedPanel({
   pending: boolean;
   warning?: string;
   canRotate: boolean;
+  /** Button text when it isn't about roads (a rounded lake end). */
+  rotateLabel?: string;
   onRotate: () => void;
   /** Next step for this building, with its price difference and why it can't be done yet (if so). */
   upgrade?: { to: BuildingTypeRow; cost: number; blocked?: string };
@@ -236,7 +239,7 @@ export function SelectedPanel({
   onSell: () => void;
   onClose: () => void;
   /** Residents, staff or students of this building (from the city simulation). */
-  people?: { title: string; empty: string; list: { id: string; name: string; age: number; line: string }[] };
+  people?: { title: string; count?: string; empty: string; list: { id: string; name: string; age: number; line: string; findable?: boolean }[] };
   onPerson?: (id: string) => void;
   /** Color scheme picker (buildings only): the chosen seed (null = automatic). */
   colors?: { current: number | null; onPick: (seed: number | null) => void };
@@ -367,7 +370,7 @@ export function SelectedPanel({
       {people && (
         <div className="mt-4">
           <h3 className="text-sm font-semibold">
-            {people.title} {people.list.length > 0 && <span className="font-normal text-muted">· {people.list.length}</span>}
+            {people.title} {(people.count || people.list.length > 0) && <span className="font-normal text-muted">· {people.count ?? people.list.length}</span>}
           </h3>
           {people.list.length === 0 ? (
             <p className="mt-1 text-xs text-muted">{people.empty}</p>
@@ -375,13 +378,20 @@ export function SelectedPanel({
             <ul className="mt-1.5 max-h-48 divide-y divide-line overflow-y-auto rounded-xl border border-line">
               {people.list.map((p) => (
                 <li key={p.id}>
-                  <button type="button" onClick={() => onPerson?.(p.id)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-raised">
-                    <span className="min-w-0">
+                  {p.findable === false ? (
+                    <div className="px-3 py-2">
                       <span className="block truncate text-sm font-medium">{p.name}, {p.age}</span>
                       <span className="block truncate text-xs text-muted">{p.line}</span>
-                    </span>
-                    <span className="shrink-0 text-xs text-accent-text">Find →</span>
-                  </button>
+                    </div>
+                  ) : (
+                    <button type="button" onClick={() => onPerson?.(p.id)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-raised">
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">{p.name}, {p.age}</span>
+                        <span className="block truncate text-xs text-muted">{p.line}</span>
+                      </span>
+                      <span className="shrink-0 text-xs text-accent-text">Find →</span>
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -391,7 +401,7 @@ export function SelectedPanel({
       <div className="mt-4 grid grid-cols-2 gap-2">
         {canRotate && (
           <button type="button" className="btn-secondary col-span-2" disabled={pending} onClick={onRotate}>
-            ⟳ Rotate to face the other road
+            {rotateLabel ? `⟳ ${rotateLabel}` : "⟳ Rotate to face the other road"}
           </button>
         )}
         {canTurn && (
@@ -422,7 +432,7 @@ export function CityStatsPanel({ stats, onClose }: { stats: CityStats; onClose?:
   const tone = healthTone(stats);
   const Mood = stats.happiness >= 70 ? Smile : stats.happiness >= 45 ? Meh : Frown;
   const numbers = [
-    { label: "Population", value: formatCoins(stats.population), Icon: Users, note: stats.unemployed > 0 ? `${stats.unemployed} looking for work` : "everyone housed" },
+    { label: "Population", value: formatCoins(stats.population), Icon: Users, note: stats.unemployed > 0 ? `${stats.workers} workers · ${stats.unemployed} looking for work` : stats.workers > 0 ? `${stats.workers} workers, all employed` : "no one yet" },
     { label: "Jobs", value: formatCoins(stats.jobs), Icon: Briefcase, note: stats.jobs === 0 ? "no businesses yet" : `${Math.round(stats.staffing * 100)}% staffed` },
     { label: "Happiness", value: `${stats.happiness}%`, Icon: Mood, note: stats.happiness >= 70 ? "residents are content" : stats.happiness >= 45 ? "could be better" : "residents are unhappy" },
     { label: "City score", value: formatCoins(stats.score), Icon: Star, note: "population × happiness" },

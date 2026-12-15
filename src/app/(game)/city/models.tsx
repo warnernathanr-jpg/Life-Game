@@ -4,9 +4,14 @@
 // Each model is centred on its footprint at y = 0. Geometries and materials are shared
 // module-wide so a big city doesn't allocate thousands of them.
 import { Billboard } from "@react-three/drei";
-import { memo } from "react";
+import { memo, useContext, useMemo } from "react";
 import * as THREE from "three";
 import { CATALOG_HEIGHT, CATALOG_MODELS } from "./models-catalog";
+import { ARCH_HEIGHT, ARCH_MODELS } from "./models-arch";
+import {
+  BuildingSurfaces, PLAIN_COLORS, REAL_ARCH, REAL_MAT, WIN_COLORS, applySurface, brickFor, wallFor, type BuildingLook, type SurfaceKind,
+} from "./building-looks";
+import { BARK, BIRCH_BARK, BIRCH_GREEN, FIR, FOLIAGE_ON, FOLIAGE_SOFT, LEAF_BUSH, LEAF_CROWN, LEAF_TALL, TRUNK, firGreen, leafGreen, seedOf } from "./foliage";
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const PYRAMID = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4);
@@ -17,18 +22,23 @@ const TENT = new THREE.ConeGeometry(0.5, 1, 8);
 const OCTA = new THREE.OctahedronGeometry(0.5, 0);
 const DISC = new THREE.CylinderGeometry(0.5, 0.5, 1, 24);
 const MARK_WHITE = new THREE.MeshBasicMaterial({ color: "#ffffff" });
+/** Never drawn: a rounded lake end's water is part of the pond surface; this only catches taps on its tile. */
+const HIT_ONLY = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
 
 const materials = new Map<string, THREE.MeshStandardMaterial>();
-export function mat(color: string, opts: { metal?: boolean; flat?: boolean } = {}) {
-  const k = `${color}${opts.metal ? "m" : ""}`;
+/** A shared material. `surface` adds building surface detail (building-looks.ts); `roof` is short for surface "roof". */
+export function mat(color: string, opts: { metal?: boolean; smooth?: boolean; roof?: boolean; surface?: SurfaceKind } = {}) {
+  const surface = opts.roof ? "roof" : opts.surface;
+  const k = `${color}${opts.metal ? "m" : ""}${opts.smooth ? "s" : ""}${surface ? `:${surface}` : ""}`;
   let m = materials.get(k);
   if (!m) {
     m = new THREE.MeshStandardMaterial({
       color,
       roughness: opts.metal ? 0.25 : 0.85,
       metalness: opts.metal ? 0.35 : 0,
-      flatShading: true,
+      flatShading: !opts.smooth,
     });
+    if (surface) applySurface(m, surface);
     materials.set(k, m);
   }
   return m;
@@ -36,26 +46,138 @@ export function mat(color: string, opts: { metal?: boolean; flat?: boolean } = {
 
 export type V3 = [number, number, number];
 
-/** A box with its base at y (position = centre of the bottom face). */
-export function B({ p, s, c, metal }: { p: V3; s: V3; c: string; metal?: boolean }) {
+const DOOR_COLORS = new Set<string>(["#7c2d12", "#1e3a5f", "#14532d", "#7f1d1d", "#3f3f46", "#713f12"]);
+const TRIM = "#f8fafc";
+/** A window with a white frame, glazing bars and a sill, in place of a flat blue box with a white frame, glazing bars and a sill, in place of a flat blue box. */
+function DetailWindow({ p, s }: { p: V3; s: V3 }) {
+  const alongX = s[2] <= s[0];
+  const w = alongX ? s[0] : s[2];
+  const t = alongX ? s[2] : s[0];
+  const h = s[1];
+  const box = (dx: number, dy: number, bw: number, bh: number, bt: number, c: string, k: string, metal?: boolean) => (
+    <B key={k} p={alongX ? [p[0] + dx, p[1] + dy, p[2]] : [p[0], p[1] + dy, p[2] + dx]} s={alongX ? [bw, bh, bt] : [bt, bh, bw]} c={c} metal={metal} raw />
+  );
+  const f = Math.min(0.018, w * 0.12);
+  const parts = [box(0, 0, w, h, t, "#93c5fd", "g")];
+  parts.push(box(0, -f * 0.5, w + f * 2, f, t * 2.2, TRIM, "fb"), box(0, h - f * 0.5, w + f * 2, f, t * 2.2, TRIM, "ft"));
+  parts.push(box(-w / 2 - f / 2, 0, f, h, t * 2.2, TRIM, "fl"), box(w / 2 + f / 2, 0, f, h, t * 2.2, TRIM, "fr"));
+  const bars = w > 0.22 ? Math.round(w / 0.15) - 1 : 1;
+  for (let i = 1; i <= bars; i++) parts.push(box(-w / 2 + (w * i) / (bars + 1), 0, f * 0.6, h, t * 1.6, TRIM, `v${i}`));
+  if (w <= 0.22) parts.push(box(0, h / 2 - f * 0.3, w, f * 0.6, t * 1.6, TRIM, "h"));
+  if (h < 0.25) parts.push(box(0, -f * 1.2, w + f * 4, f * 0.9, t + 0.05, TRIM, "sill"));
+  return <>{parts}</>;
+}
+/** A door with a frame, a brass knob and a step with a frame, a knob and a step. */
+function DetailDoor({ p, s, c }: { p: V3; s: V3; c: string }) {
+  const alongX = s[2] <= s[0];
+  const w = alongX ? s[0] : s[2];
+  const t = alongX ? s[2] : s[0];
+  const box = (dx: number, dy: number, dz: number, bw: number, bh: number, bt: number, col: string, k: string) => (
+    <B key={k} p={alongX ? [p[0] + dx, p[1] + dy, p[2] + dz] : [p[0] + dz, p[1] + dy, p[2] + dx]} s={alongX ? [bw, bh, bt] : [bt, bh, bw]} c={col} raw />
+  );
+  const f = 0.014;
   return (
-    <mesh geometry={BOX} material={mat(c, { metal })} position={[p[0], p[1] + s[1] / 2, p[2]]} scale={s} castShadow receiveShadow />
+    <>
+      {box(0, 0, 0, w, s[1], t, c, "d")}
+      {box(0, s[1], 0, w + f * 2, f, t * 2, TRIM, "ft")}
+      {box(-w / 2 - f / 2, 0, 0, f, s[1], t * 2, TRIM, "fl")}
+      {box(w / 2 + f / 2, 0, 0, f, s[1], t * 2, TRIM, "fr")}
+      {box(w * 0.3, s[1] * 0.45, 0, 0.014, 0.014, t * 2.4, "#facc15", "k")}
+      {p[1] < 0.03 && box(0, -0.0, 0, w + 0.06, 0.02, 0.09, "#d6d3d1", "st")}
+    </>
   );
 }
+
+/**
+ * A box with its base at y (position = centre of the bottom face). Inside a building model, thin window- and
+ * door-colored boxes become framed windows and doors, and the box gets surface detail for what it looks like it is.
+ */
+export function B({ p, s, c, metal, raw, geo, rot, roof, wall }: {
+  p: V3; s: V3; c: string; metal?: boolean; raw?: boolean; geo?: THREE.BufferGeometry; rot?: V3; roof?: boolean;
+  /** Use the building's wall material whatever the color (for fixed-color walls such as the fire station's). */
+  wall?: boolean;
+}) {
+  const look = useContext(BuildingSurfaces);
+  const inBuilding = look !== null;
+  if (inBuilding && !raw && !geo && !rot && Math.min(s[0], s[2]) <= 0.03 && s[1] >= 0.05) {
+    if (WIN_COLORS.has(c)) return <DetailWindow p={p} s={s} />;
+    if (DOOR_COLORS.has(c)) return <DetailDoor p={p} s={s} c={c} />;
+  }
+  let surface: SurfaceKind | undefined = !inBuilding
+    ? undefined
+    : metal ? "glass" : WIN_COLORS.has(c) ? "win" : PLAIN_COLORS.has(c) ? undefined : "wall";
+  if (REAL_MAT && look && wall) surface = `wall-${look.wall}`;
+  else if (REAL_MAT && look && surface === "wall") {
+    if (look.wallColors.has(c)) {
+      surface = `wall-${look.wall}`;
+      if (look.wall === "brick") c = look.brick;
+    } else surface = "paint";
+  }
+  if (roof) surface = "roof";
+  return (
+    <mesh geometry={geo ?? BOX} material={mat(c, { metal, surface })} position={[p[0], p[1] + s[1] / 2, p[2]]} rotation={rot} scale={s} castShadow receiveShadow />
+  );
+}
+
+/** Glass double doors on a +z face at depth z: a light frame, dark glass, a centre bar and two pull handles. */
+export function GlassDoors({ x = 0, z, y, w, h }: { x?: number; z: number; y: number; w: number; h: number }) {
+  return (
+    <>
+      <B raw p={[x, y, z]} s={[w + 0.04, h + 0.025, 0.01]} c="#e2e8f0" />
+      <B raw p={[x, y, z + 0.006]} s={[w, h, 0.006]} c="#1f2937" />
+      <B raw p={[x, y, z + 0.01]} s={[0.012, h, 0.004]} c="#e2e8f0" />
+      {[-1, 1].map((sg) => (
+        <B key={sg} raw p={[x + sg * 0.025, y + h * 0.35, z + 0.012]} s={[0.006, h * 0.3, 0.006]} c="#ca8a04" />
+      ))}
+    </>
+  );
+}
+
 export function Roof({ p, s, c }: { p: V3; s: V3; c: string }) {
-  return <mesh geometry={PYRAMID} material={mat(c)} position={[p[0], p[1] + s[1] / 2, p[2]]} scale={s} castShadow />;
+  return <mesh geometry={PYRAMID} material={mat(c, { roof: true })} position={[p[0], p[1] + s[1] / 2, p[2]]} scale={s} castShadow />;
 }
 export function Cyl({ p, r, h, c }: { p: V3; r: number; h: number; c: string }) {
   return <mesh geometry={CYLINDER} material={mat(c)} position={[p[0], p[1] + h / 2, p[2]]} scale={[r * 2, h, r * 2]} castShadow />;
 }
+/** Leaves: soft, leaf-textured material when the new foliage is on. */
+export function leafMat(c: string) {
+  return FOLIAGE_SOFT ? mat(c, { smooth: true, surface: "leaf" }) : mat(c);
+}
 export function Tree({ p, s = 1, pine, crown = "#22c55e" }: { p: V3; s?: number; pine?: boolean; crown?: string }) {
+  if (!FOLIAGE_ON) {
+    return (
+      <group position={p} scale={s}>
+        <Cyl p={[0, 0, 0]} r={0.04} h={0.18} c="#78350f" />
+        {pine ? (
+          <mesh geometry={PINE} material={mat("#166534")} position={[0, 0.4, 0]} scale={[0.32, 0.5, 0.32]} castShadow />
+        ) : (
+          <mesh geometry={CROWN} material={mat(crown)} position={[0, 0.32, 0]} scale={0.34} castShadow />
+        )}
+      </group>
+    );
+  }
+  // Species and shape vary with the tree's spot: firs, round broadleaves, the odd tall one, birches for the light greens.
+  const seed = seedOf(p[0], p[1], p[2], s);
+  const turn = (seed % 628) / 100;
+  const v = 0.92 + ((seed >> 4) % 17) / 100; // a little size variation
+  if (pine) {
+    return (
+      <group position={p} scale={s} rotation={[0, turn, 0]}>
+        <mesh geometry={TRUNK} material={mat(BARK)} position={[0, 0.07, 0]} scale={[0.07, 0.14, 0.07]} castShadow />
+        <mesh geometry={FIR} material={leafMat(firGreen(seed))} position={[0, 0.43 * v, 0]} scale={[0.34 * v, 0.6 * v, 0.34 * v]} castShadow />
+      </group>
+    );
+  }
+  const green = leafGreen(crown, seed);
+  const birch = green === BIRCH_GREEN;
+  const tall = birch || seed % 9 === 0;
   return (
-    <group position={p} scale={s}>
-      <Cyl p={[0, 0, 0]} r={0.04} h={0.18} c="#78350f" />
-      {pine ? (
-        <mesh geometry={PINE} material={mat("#166534")} position={[0, 0.4, 0]} scale={[0.32, 0.5, 0.32]} castShadow />
+    <group position={p} scale={s} rotation={[0, turn, 0]}>
+      <mesh geometry={TRUNK} material={mat(birch ? BIRCH_BARK : BARK)} position={[0, tall ? 0.14 : 0.11, 0]} scale={[0.07, tall ? 0.28 : 0.22, 0.07]} castShadow />
+      {tall ? (
+        <mesh geometry={LEAF_TALL} material={leafMat(green)} position={[0, 0.42 * v, 0]} scale={[0.32 * v, 0.5 * v, 0.32 * v]} castShadow />
       ) : (
-        <mesh geometry={CROWN} material={mat(crown)} position={[0, 0.32, 0]} scale={0.34} castShadow />
+        <mesh geometry={LEAF_CROWN} material={leafMat(green)} position={[0, 0.31 * v, 0]} scale={[0.43 * v, 0.36 * v, 0.43 * v]} castShadow />
       )}
     </group>
   );
@@ -89,7 +211,11 @@ function TreeTile({ seed }: { seed: number }) {
     <B key={`r${k}`} p={[x, 0, z]} s={[0.07 + r() * 0.06, 0.04 + r() * 0.04, 0.06 + r() * 0.05]} c={r() < 0.5 ? "#a8a29e" : "#78716c"} />
   );
   const shrub = (x: number, z: number, k: number) => (
-    <mesh key={`b${k}`} geometry={CROWN} material={mat(r() < 0.5 ? "#4d7c0f" : "#65a30d")} position={[x, 0.06, z]} scale={[0.14, 0.1, 0.14]} castShadow />
+    FOLIAGE_ON ? (
+      <mesh key={`b${k}`} geometry={LEAF_BUSH} material={leafMat(r() < 0.5 ? "#4f7a2a" : "#628c35")} position={[x, 0.06, z]} scale={[0.17, 0.12, 0.17]} rotation={[0, r() * 6, 0]} castShadow />
+    ) : (
+      <mesh key={`b${k}`} geometry={CROWN} material={mat(r() < 0.5 ? "#4d7c0f" : "#65a30d")} position={[x, 0.06, z]} scale={[0.14, 0.1, 0.14]} castShadow />
+    )
   );
   switch (style) {
     case 0: // mixed grove of 4
@@ -238,9 +364,29 @@ export const MODEL_HEIGHT: Record<string, number> = {
   cottage: 0.75, house: 0.95, apartments: 1.75, corner_shop: 0.5, cafe: 0.5, office: 3.2, workshop: 0.8,
   warehouse: 0.8, factory: 1.5, park: 0.5, court: 0.65, garden: 0.8, central_park: 1.0, tree: 0.9, clinic: 0.65, school: 0.9, library: 0.7, fire_station: 0.85, community: 0.8,
   ...CATALOG_HEIGHT,
+  ...ARCH_HEIGHT,
 };
 
-function Model({ typeId, seed, join }: { typeId: string; seed: number; join?: { left: boolean; right: boolean } }) {
+/** Sculptures and landmarks stay smooth (no siding or framed windows). */
+const NO_SURFACE_IDS = new Set(["founders_statue", "monument", "crystal_spire", "welcome_arch", "fountain"]);
+
+function Model(props: { typeId: string; seed: number; join?: { left: boolean; right: boolean } }) {
+  const { typeId, seed } = props;
+  const look = useMemo<BuildingLook | null>(() => {
+    if (NO_SURFACE_IDS.has(typeId)) return null;
+    const c = colorsFor(seed);
+    return { wall: wallFor(typeId, seed), wallColors: new Set([c.wall, c.facade, c.siding]), brick: brickFor(seed) };
+  }, [typeId, seed]);
+  return (
+    <BuildingSurfaces.Provider value={look}>
+      <ModelParts {...props} />
+    </BuildingSurfaces.Provider>
+  );
+}
+
+function ModelParts({ typeId, seed, join }: { typeId: string; seed: number; join?: { left: boolean; right: boolean } }) {
+  const arch = REAL_ARCH ? ARCH_MODELS[typeId] : undefined;
+  if (arch) return arch(seed, join);
   const catalog = CATALOG_MODELS[typeId];
   if (catalog) return catalog(seed);
   const { wall, roof, facade, awning, band, glass, glassTop, siding, sidingDark, accent } = colorsFor(seed);
@@ -270,8 +416,8 @@ function Model({ typeId, seed, join }: { typeId: string; seed: number; join?: { 
         <>
           <B p={[cx, 0, 0]} s={[w, 0.5, 0.56]} c={wall} />
           {/* Gable roof along the row */}
-          <mesh geometry={BOX} material={mat(roof)} position={[(roofL + roofR) / 2, 0.6, -0.15]} rotation={[-0.62, 0, 0]} scale={[roofR - roofL, 0.05, 0.42]} castShadow />
-          <mesh geometry={BOX} material={mat(roof)} position={[(roofL + roofR) / 2, 0.6, 0.15]} rotation={[0.62, 0, 0]} scale={[roofR - roofL, 0.05, 0.42]} castShadow />
+          <mesh geometry={BOX} material={mat(roof, { roof: true })} position={[(roofL + roofR) / 2, 0.6, -0.15]} rotation={[-0.62, 0, 0]} scale={[roofR - roofL, 0.05, 0.42]} castShadow />
+          <mesh geometry={BOX} material={mat(roof, { roof: true })} position={[(roofL + roofR) / 2, 0.6, 0.15]} rotation={[0.62, 0, 0]} scale={[roofR - roofL, 0.05, 0.42]} castShadow />
           {!join?.right && <B p={[0.22, 0.6, -0.12]} s={[0.09, 0.3, 0.09]} c="#78716c" />}
           <B p={[-0.12, 0, 0.281]} s={[0.13, 0.24, 0.02]} c={door} />
           <B p={[0.14, 0.22, 0.281]} s={[0.14, 0.12, 0.02]} c="#93c5fd" />
@@ -419,7 +565,15 @@ function Model({ typeId, seed, join }: { typeId: string; seed: number; join?: { 
             <group key={i} position={[x, 0.04, z]}>
               <B p={[0, 0, 0]} s={[0.7, 0.06, 0.7]} c="#78350f" />
               {[[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18], [0, 0]].map(([fx, fz], j) => (
-                <mesh key={j} geometry={CROWN} material={mat((chosen ? [awning, accent, facade, band, "#f8fafc"] : ["#f472b6", "#facc15", "#f87171", "#c084fc", "#fb923c"])[(j + i + seed) % 5])} position={[fx, 0.1, fz]} scale={0.14} />
+                FOLIAGE_ON ? (
+                  // A leafy plant with a cluster of blossoms on top.
+                  <group key={j} position={[fx, 0.06, fz]} rotation-y={j * 1.3 + i}>
+                    <mesh geometry={LEAF_BUSH} material={leafMat("#4f7a2a")} position={[0, 0.03, 0]} scale={[0.2, 0.1, 0.2]} castShadow />
+                    <mesh geometry={LEAF_BUSH} material={leafMat((chosen ? [awning, accent, facade, band, "#f8fafc"] : ["#f472b6", "#facc15", "#f87171", "#c084fc", "#fb923c"])[(j + i + seed) % 5])} position={[0, 0.08, 0]} scale={[0.13, 0.07, 0.13]} />
+                  </group>
+                ) : (
+                  <mesh key={j} geometry={CROWN} material={mat((chosen ? [awning, accent, facade, band, "#f8fafc"] : ["#f472b6", "#facc15", "#f87171", "#c084fc", "#fb923c"])[(j + i + seed) % 5])} position={[fx, 0.1, fz]} scale={0.14} />
+                )
               ))}
             </group>
           ))}
@@ -469,6 +623,8 @@ function Model({ typeId, seed, join }: { typeId: string; seed: number; join?: { 
       );
     case "tree":
       return <TreeTile seed={seed} />;
+    case "lake_round":
+      return <mesh geometry={BOX} material={HIT_ONLY} position={[0, 0.02, 0]} scale={[0.96, 0.04, 0.96]} />;
     case "clinic":
       return (
         <>

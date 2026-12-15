@@ -3,18 +3,24 @@
 import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { signIn, signUp, type AuthState } from "./actions";
+import { anonId, session, track } from "@/lib/analytics";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [state, action, pending] = useActionState<AuthState, FormData>(mode === "login" ? signIn : signUp, {});
   const [timezone, setTimezone] = useState("UTC");
+  const [ids, setIds] = useState({ aid: "", sid: "" });
+  useEffect(() => {
+    if (mode === "signup" && state.error) track("signup_error", { error: state.error.slice(0, 120) });
+  }, [mode, state]);
   useEffect(() => {
     // Read the browser's time zone after mount (not during render) so server and client markup match.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+    setIds({ aid: anonId(), sid: session().id });
   }, []);
 
   return (
-    <form action={action} className="space-y-4" noValidate>
+    <form action={action} className="space-y-4" noValidate onSubmit={() => mode === "signup" && track("signup_submit")}>
       {mode === "signup" && (
         <label className="block">
           <span className="text-sm font-medium text-ink">Your name (optional)</span>
@@ -38,6 +44,9 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         {mode === "signup" && <span className="mt-1 block text-xs text-muted">At least 8 characters.</span>}
       </label>
       <input type="hidden" name="timezone" value={timezone} />
+      {/* Joins the sign-up event with this browser's earlier visits (landing, sign-up page). */}
+      <input type="hidden" name="aid" value={ids.aid} />
+      <input type="hidden" name="sid" value={ids.sid} />
 
       {state.error && <p role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{state.error}</p>}
       {state.info && <p role="status" className="rounded-lg bg-good-soft px-3 py-2 text-sm text-good">{state.info}</p>}

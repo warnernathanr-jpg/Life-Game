@@ -1,9 +1,10 @@
 "use client";
 
-import { KeyRound, LogOut, RotateCcw, TriangleAlert, UserRound, Volume2 } from "lucide-react";
+import { KeyRound, LogOut, RotateCcw, Sparkles, TriangleAlert, UserRound, Volume2 } from "lucide-react";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useConfirm } from "@/components/confirm";
 import { ThemeSettings } from "@/components/theme-picker";
+import { gfxSetting, setGfxSetting, type GfxSetting } from "@/lib/graphics";
 import { playSfx, setSfxEnabled, sfxEnabled } from "@/lib/sfx";
 import { signOut } from "../../(auth)/actions";
 import { changePassword, resetProgress, setDisplayName, type PasswordState } from "../actions";
@@ -58,6 +59,7 @@ export function SettingsForms({ email, name }: { email: string; name: string }) 
 
       <ThemeSettings />
       <SoundSettings />
+      <GraphicsSettings />
 
       <section className="card" aria-labelledby="pw-h">
         <h2 id="pw-h" className="flex items-center gap-2 font-semibold">
@@ -147,6 +149,48 @@ function SoundSettings() {
           }}
         />
       </label>
+    </section>
+  );
+}
+
+const GFX_CHOICES: { v: GfxSetting; label: string; note: string }[] = [
+  { v: "auto", label: "Auto", note: "Full effects, turned off by itself if this device is too slow for them." },
+  { v: "high", label: "High", note: "Soft shading, miniature focus and color grading, always." },
+  { v: "standard", label: "Standard", note: "Lighting and shadows only. Smoothest on older phones." },
+];
+
+/** 3D city graphics quality, remembered on this device. */
+function GraphicsSettings() {
+  const [v, setV] = useState<GfxSetting>("auto");
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setV(gfxSetting());
+  }, []);
+  return (
+    <section className="card" aria-labelledby="gfx-h">
+      <h2 id="gfx-h" className="flex items-center gap-2 font-semibold">
+        <Sparkles className="size-4" aria-hidden /> City graphics
+      </h2>
+      <div role="radiogroup" aria-labelledby="gfx-h" className="mt-2 grid gap-2">
+        {GFX_CHOICES.map((c) => (
+          <label key={c.v} className="flex cursor-pointer items-start gap-3">
+            <input
+              type="radio"
+              name="gfx"
+              className="mt-1 size-4 accent-[var(--t-accent)]"
+              checked={v === c.v}
+              onChange={() => {
+                setGfxSetting(c.v);
+                setV(c.v);
+              }}
+            />
+            <span className="text-sm">
+              {c.label}
+              <span className="block text-xs text-muted">{c.note}</span>
+            </span>
+          </label>
+        ))}
+      </div>
     </section>
   );
 }

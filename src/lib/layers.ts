@@ -44,7 +44,7 @@ export function transitShare(lots: Pick<Lot, "type_id">[]): number {
   return clamp((1.5 - transportFactor(lots)) / (1.5 - 0.35)) * 0.7;
 }
 const POLLUTERS: Record<string, number> = {
-  factory: 1, distribution: 0.8, workshop: 0.6, small_factory: 0.5, warehouse: 0.4, airport: 1,
+  factory: 1, distribution: 0.8, workshop: 0.6, small_factory: 0.5, warehouse: 0.4, recycling: 0.3, airport: 1,
 };
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
@@ -119,7 +119,7 @@ export function computeLayer(
       // A value for every land tile (not roads), from nearby polluters and nice things.
       const polluters = buildings.filter((l) => POLLUTERS[l.type_id]);
       const nice = buildings.filter((l) => RECREATION_IDS.has(l.type_id) || l.type_id === "monument");
-      const water = lots.filter((l) => l.type_id === "water");
+      const water = lots.filter((l) => l.type_id === "water" || l.type_id === "lake_round");
       const trees = lots.filter((l) => l.type_id === "tree");
       const roads = new Set(lots.filter((l) => isRoadType(l.type_id)).map((l) => key(l.x, l.y)));
       const out: LayerCell[] = [];

@@ -50,7 +50,9 @@ export function BottomNav({ badges }: { badges?: NavBadges }) {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface md:hidden"
+      // after:: a strip of the bar's colour hanging below it. On iPhones the home-screen app's "bottom: 0" can stop short of
+      // the screen edge (the home indicator area), which left a gap of page background under the bar; this fills it.
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-24 after:bg-surface md:hidden"
       style={{ paddingBottom: "var(--nav-pad, env(safe-area-inset-bottom, 0px))" }}
     >
       <ul className="mx-auto grid max-w-lg grid-cols-5">

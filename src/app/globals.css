@@ -240,6 +240,10 @@ body {
 /* Home-screen app on phones: only the content area scrolls; the tab bar is outside it, so scrolling, momentum and the
    end-of-scroll bounce can't move the bar. (In a browser the page scrolls normally, so the browser's own bars can hide.) */
 @media (display-mode: standalone) and (max-width: 767px) {
+  /* Anything the page doesn't cover at the very bottom (the home indicator strip) shows this, so it matches the tab bar. */
+  html {
+    background-color: var(--color-surface);
+  }
   .app-scroll {
     position: fixed;
     inset: 0 0 calc(57px + var(--nav-pad)) 0;

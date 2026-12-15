@@ -67,7 +67,7 @@ export const CATEGORIES: { id: BuildingCategory; label: string; tile: string; ch
   { id: "landscape", label: "Landscape", tile: "bg-emerald-200 border-emerald-400", chip: "bg-emerald-100 text-emerald-900" },
 ];
 /** Parks (places people visit to relax), part of Recreation. */
-export const PARK_IDS = new Set(["park", "court", "garden", "central_park"]);
+export const PARK_IDS = new Set(["park", "court", "garden", "central_park", "dog_park"]);
 /** Services by menu group (all have category "service" in the database). */
 export const KNOWLEDGE_IDS = new Set(["school", "high_school", "university", "library"]);
 export const RECREATION_IDS = new Set([...PARK_IDS, "community", "gym", "pool", "stadium", "golf", "museum", "zoo", "soccer_field", "beach", "amusement_park"]);
@@ -190,6 +190,8 @@ export type HappinessFactor = {
 export type CityStats = {
   population: number;
   jobs: number;
+  /** Residents of working age (see WORKER_SHARE). */
+  workers: number;
   employed: number;
   unemployed: number;
   /** Share of jobs that have a worker, 0–1 (1 when there are no jobs). */
@@ -225,8 +227,10 @@ export const GOODS_PER_INDUSTRY_JOB = 1.5;
 /** School places by school (children are about 22% of residents). */
 export const SCHOOL_SEATS: Record<string, number> = { school: 40, high_school: 60, university: 100 };
 export const CHILD_SHARE = 0.22;
+/** Share of residents who can work: not children (22%), retirees or full-time students. */
+export const WORKER_SHARE = 0.6;
 /** Share of each skilled workplace's jobs that need graduates. */
-export const SKILLED_SHARE: Record<string, number> = { office: 0.6, bank: 0.6, hospital: 0.7, university: 0.7, city_hall: 0.5 };
+export const SKILLED_SHARE: Record<string, number> = { office: 0.6, bank: 0.6, pharmacy: 0.5, hospital: 0.7, university: 0.7, city_hall: 0.5 };
 /** Graduates come from homes near a high school (up to 45% of residents within 12 tiles) or a university (75% within 18). */
 export const GRADUATES = { high_school: { share: 0.45, radius: 12 }, university: { share: 0.75, radius: 18 } } as const;
 
@@ -236,7 +240,7 @@ export const NATURE_CAP = 10;
 /**
  * City stats from the placed buildings (display only; nothing here changes coins).
  * Only buildings that touch a road count. Landscape tiles (trees, water) never need a road.
- * - Population = homes' residents; jobs = shops, industry and services. Staffing = population / jobs (max 1).
+ * - Population = homes' residents; workers = 60% of them; jobs = shops, industry and services. Staffing = workers / jobs (max 1).
  * - Happiness = 40 plus the factors below, clamped to 0–100.
  * - Health = average of happiness, employment balance, road connections and service coverage.
  */
@@ -327,13 +331,15 @@ export function cityStats(
     for (const id of ["high_school", "university"] as const) {
       for (const s of schoolsOf(id)) share = Math.max(share, GRADUATES[id].share * Math.max(0, 1 - edgeGap(b, s) / GRADUATES[id].radius));
     }
-    graduates += t.population * share;
+    graduates += t.population * WORKER_SHARE * share;
   }
   const unfilledSkilled = Math.max(0, Math.round(skilledNeed - graduates));
   jobs -= unfilledSkilled;
-  const employed = Math.min(population, jobs);
-  const unemployed = Math.max(0, population - jobs);
-  const staffing = jobs > 0 ? Math.min(1, population / jobs) : 1;
+  // Only working-age adults take jobs: children, retirees and students don't count as job seekers or staff.
+  const workers = Math.round(population * WORKER_SHARE);
+  const employed = Math.min(workers, jobs);
+  const unemployed = Math.max(0, workers - jobs);
+  const staffing = jobs > 0 ? Math.min(1, workers / jobs) : 1;
   const understaffed = new Set([...(staffing < 1 ? jobBuildings : []), ...(unfilledSkilled > 0 ? skilledBuildings : [])]);
 
   const factors: HappinessFactor[] = [];
@@ -398,19 +404,19 @@ export function cityStats(
     value: natureValue,
     tip: natureValue < 3 && buildings > 0 ? "Plant trees or dig a pond for a little extra happiness." : undefined,
   });
-  if (population > 0 && unemployed > 0) {
+  if (workers > 0 && unemployed > 0) {
     add({
       key: "unemployment",
       label: "Unemployment",
-      value: -Math.min(20, Math.round((unemployed / population) * 20)),
+      value: -Math.min(20, Math.round((unemployed / workers) * 20)),
       tip: `${unemployed} resident${unemployed === 1 ? "" : "s"} can't find work. Build shops, offices or industry.`,
     });
   }
-  if (jobs > population && jobs > 0) {
+  if (jobs > workers && jobs > 0) {
     add({
       key: "workers",
       label: "Not enough workers",
-      value: -Math.min(10, Math.round(((jobs - population) / jobs) * 10)),
+      value: -Math.min(10, Math.round(((jobs - workers) / jobs) * 10)),
       tip: `Businesses are only ${Math.round(staffing * 100)}% staffed. Build homes so they can hire.`,
     });
   }
@@ -481,7 +487,7 @@ export function cityStats(
   const happiness = Math.max(0, Math.min(100, 40 + factors.reduce((sum, f) => sum + f.value, 0)));
   factors.sort((x, y) => Math.abs(y.value) - Math.abs(x.value));
 
-  const employmentHealth = population + jobs === 0 ? 100 : Math.round((Math.min(population, jobs) / Math.max(population, jobs)) * 100);
+  const employmentHealth = workers + jobs === 0 ? 100 : Math.round((Math.min(workers, jobs) / Math.max(workers, jobs)) * 100);
   const roadHealth = buildings === 0 ? 100 : Math.round(((buildings - unconnected) / buildings) * 100);
   const serviceHealth = population === 0 ? 100 : Math.round(Math.min(1, servicePoints / (population / 2)) * 100);
   const healthParts = [
@@ -503,6 +509,7 @@ export function cityStats(
   return {
     population,
     jobs,
+    workers,
     employed,
     unemployed,
     staffing,
