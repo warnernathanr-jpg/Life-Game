@@ -67,7 +67,7 @@ export const CATEGORIES: { id: BuildingCategory; label: string; tile: string; ch
   { id: "landscape", label: "Landscape", tile: "bg-emerald-200 border-emerald-400", chip: "bg-emerald-100 text-emerald-900" },
 ];
 /** Parks (places people visit to relax), part of Recreation. */
-export const PARK_IDS = new Set(["park", "court", "garden", "central_park"]);
+export const PARK_IDS = new Set(["park", "court", "garden", "central_park", "dog_park"]);
 /** Services by menu group (all have category "service" in the database). */
 export const KNOWLEDGE_IDS = new Set(["school", "high_school", "university", "library"]);
 export const RECREATION_IDS = new Set([...PARK_IDS, "community", "gym", "pool", "stadium", "golf", "museum", "zoo", "soccer_field", "beach", "amusement_park"]);
@@ -230,7 +230,7 @@ export const CHILD_SHARE = 0.22;
 /** Share of residents who can work: not children (22%), retirees or full-time students. */
 export const WORKER_SHARE = 0.6;
 /** Share of each skilled workplace's jobs that need graduates. */
-export const SKILLED_SHARE: Record<string, number> = { office: 0.6, bank: 0.6, hospital: 0.7, university: 0.7, city_hall: 0.5 };
+export const SKILLED_SHARE: Record<string, number> = { office: 0.6, bank: 0.6, pharmacy: 0.5, hospital: 0.7, university: 0.7, city_hall: 0.5 };
 /** Graduates come from homes near a high school (up to 45% of residents within 12 tiles) or a university (75% within 18). */
 export const GRADUATES = { high_school: { share: 0.45, radius: 12 }, university: { share: 0.75, radius: 18 } } as const;
 
