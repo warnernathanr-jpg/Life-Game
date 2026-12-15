@@ -993,6 +993,8 @@ _Last updated: 2026-12-15_
   canopy, a **Pride flag** on a pole by the entrance (`PrideFlag` in `models-catalog.tsx`) and a small garden with benches,
   planters and a tree; walls and roof follow the Colors menu, the flag and band stay rainbow. Icon: Lucide `Rainbow`.
 - Migration `20261211020000_advocacy_center.sql`; 5 pgTAP tests (`advocacy_center.test.sql`).
+- **Removed** (2026-12-15, owner's request): the type, its model, icon and tests are gone; the two placed ones were taken down
+  with no refund. Migration `20261215000000_remove_advocacy_center.sql` (applied live).
 
 ### 70. Cities with more than 1,000 buildings load fully (2026-12-11)
 - The city screen read `placed_buildings` in one request, and the API caps a response at 1,000 rows (`max_rows`).
