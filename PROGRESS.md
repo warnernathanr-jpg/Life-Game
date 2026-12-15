@@ -1237,6 +1237,16 @@ _Last updated: 2026-12-15_
   160 / Health 175, farmers' market 180 / Health 125, post office 180 / Work 100, dog park 70 / Health 50, recycling 200 / Work 200,
   solar farm 300 / Work 300); 4 pgTAP tests (`more_buildings.test.sql`, not run here). **Not applied live yet**: the buildings
   appear in the build menu once the owner applies it. Render sheet: project files `graphics/new-buildings/`.
+### 89. Demo cities in Top cities (2026-12-15)
+- Ten showcase cities so new players see a busy Top cities list: BenTown (Ben, 4,546 people), Paris (Leo, 3,518), Sofiaville
+  (Sofia, 3,102), Oslo (Hannah, 2,500), Lisbon (Diego, 1,776), Marcusburg (Marcus, 1,342), Kyoto (Chloe, 1,066), Vancouver
+  (Owen, 816), Priya Heights (Priya, 586), Cape Town (Amara, 496). Each has its own street plan (downtown grid with cul-de-sac
+  suburbs, ring roads, winding streets, a coast, a river with bridges, an irregular grid, staggered blocks, lakes, a main street).
+  Sized so the real top players (Justin, Henry) stay in the top 10.
+- Migration `20261215010000_demo_cities.sql`: `private.demo_users` lists the accounts; `admin_funnel`, `admin_signups` and
+  `admin_players` skip them. The accounts (emails `demo-<name>@demo.lifecity.app`, no password) and their buildings were
+  inserted live with execute_sql; the generator lives in project files `demo-cities/`.
+- Remove them all: `delete from auth.users where id in (select user_id from private.demo_users);`
 ### 88. Daily reminders and the daily bonus (2026-12-13)
 - **Sending notifications works now.** New VAPID key pair: the public key is in `src/lib/push.ts`, the private key is the
   Vercel env var `VAPID_PRIVATE_KEY` (sensitive). The old key's private half was never stored, so devices subscribed with it
