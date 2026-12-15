@@ -134,7 +134,7 @@ export async function completeTask(
   taskId: string,
   slot?: "morning" | "afternoon" | "night",
   from?: "tasks" | "guide",
-): Promise<ActionResult<{ coins: number; balance: number }>> {
+): Promise<ActionResult<{ coins: number; balance: number; dailyBonus: number; dayNumber: number }>> {
   if (!uuid.safeParse(taskId).success || (slot !== undefined && !isTime(slot))) return { ok: false, error: gameError(null) };
   const { supabase } = await requireUser();
   const { data, error } = await supabase.rpc("complete_task", slot ? { p_task_id: taskId, p_slot: slot } : { p_task_id: taskId }).single();
@@ -143,8 +143,18 @@ export async function completeTask(
     return { ok: false, error: gameError(error) };
   }
   track(supabase, "task_completed", { coins: Number(data.coins), from: from === "guide" ? "guide" : "tasks" });
+  // The first check-off of the day also pays the daily bonus (0 when already paid today).
+  const { data: bonus } = await supabase.rpc("claim_daily_bonus").maybeSingle();
+  const dailyBonus = Number(bonus?.coins ?? 0);
+  if (dailyBonus > 0) track(supabase, "daily_bonus", { coins: dailyBonus, day: Number(bonus?.day_number ?? 0) });
   refresh();
-  return { ok: true, coins: Number(data.coins), balance: Number(data.balance) };
+  return {
+    ok: true,
+    coins: Number(data.coins),
+    balance: dailyBonus > 0 ? Number(bonus?.balance) : Number(data.balance),
+    dailyBonus,
+    dayNumber: Number(bonus?.day_number ?? 0),
+  };
 }
 
 export async function undoTask(taskId: string, slot?: "morning" | "afternoon" | "night"): Promise<ActionResult<{ coins: number }>> {
@@ -457,6 +467,26 @@ export async function savePushSubscription(subscription: unknown, userAgent: str
     p_user_agent: userAgent.slice(0, 300),
   });
   if (error) return { ok: false, error: gameError(error) };
+  return { ok: true };
+}
+
+/** Forget this device's push subscription (reminders turned off here, or the device moved to a new push key). */
+export async function dropPushSubscription(endpoint: string): Promise<ActionResult> {
+  if (typeof endpoint !== "string" || !endpoint.startsWith("https://") || endpoint.length > 1000) return { ok: false, error: gameError(null) };
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("drop_push_subscription", { p_endpoint: endpoint });
+  if (error) return { ok: false, error: gameError(error) };
+  return { ok: true };
+}
+
+/** Daily reminder settings: on/off and the local hour. */
+export async function setReminders(on: boolean, hour: number): Promise<ActionResult> {
+  if (typeof on !== "boolean" || ![9, 12, 18, 20].includes(hour)) return { ok: false, error: gameError(null) };
+  const { supabase, userId } = await requireUser();
+  const { error } = await supabase.from("profiles").update({ reminders_on: on, reminder_hour: hour }).eq("id", userId);
+  if (error) return { ok: false, error: "Couldn't save your reminder settings." };
+  track(supabase, "reminders_set", { on, hour });
+  refresh();
   return { ok: true };
 }
 

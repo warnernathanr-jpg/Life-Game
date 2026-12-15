@@ -28,6 +28,10 @@ export type ProfileRow = {
   city_code: string;
   /** The Getting started guide was skipped (or the player joined before it existed). */
   tutorial_hidden: boolean;
+  /** Daily reminder on (push, to every device with notifications on). */
+  reminders_on: boolean;
+  /** Local hour for the daily reminder: 9, 12, 18 or 20. */
+  reminder_hour: number;
 };
 
 export type TaskRow = {
@@ -183,7 +187,7 @@ export type ProgressRow = {
 export type Database = {
   public: {
     Tables: {
-      profiles: Table<ProfileRow, Partial<ProfileRow>, Partial<Pick<ProfileRow, "display_name" | "timezone" | "city_name" | "tutorial_hidden">>>;
+      profiles: Table<ProfileRow, Partial<ProfileRow>, Partial<Pick<ProfileRow, "display_name" | "timezone" | "city_name" | "tutorial_hidden" | "reminders_on" | "reminder_hour">>>;
       tasks: Table<
         TaskRow,
         Pick<TaskRow, "title" | "area"> & Partial<Pick<TaskRow, "difficulty" | "repeat" | "user_id" | "weekdays" | "times_per_period" | "icon" | "due_date" | "times_of_day">>,
@@ -231,6 +235,14 @@ export type Database = {
       sell_building: { Args: { p_building_id: string }; Returns: { refund: number; balance: number }[] };
       buy_tiles: { Args: { p_type_id: string; p_tiles: [number, number][] }; Returns: { built: number; cost: number; balance: number }[] };
       claim_reward: { Args: { p_reward: string }; Returns: { coins: number; balance: number }[] };
+      claim_daily_bonus: { Args: Record<string, never>; Returns: { coins: number; day_number: number; balance: number }[] };
+      my_daily_bonus: { Args: Record<string, never>; Returns: { coins: number; paid_today: boolean; day_number: number }[] };
+      reminders_due: {
+        Args: { p_secret: string };
+        Returns: { user_id: string; endpoint: string; p256dh: string; auth: string; city_name: string | null; bonus: number }[];
+      };
+      reminders_drop_devices: { Args: { p_secret: string; p_endpoints: string[] }; Returns: number };
+      drop_push_subscription: { Args: { p_endpoint: string }; Returns: undefined };
       save_push_subscription: { Args: { p_endpoint: string; p_p256dh: string; p_auth: string; p_user_agent?: string | null }; Returns: undefined };
       reset_progress: { Args: { p_confirm: string }; Returns: { balance: number }[] };
       complete_goal_step: { Args: { p_step_id: string }; Returns: { coins: number; balance: number }[] };

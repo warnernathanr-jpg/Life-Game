@@ -1,6 +1,6 @@
 // Web push: the public half of the VAPID key pair (safe to ship to browsers). The private half lives only in the
-// server's VAPID_PRIVATE_KEY environment variable and is needed to send notifications later.
-export const VAPID_PUBLIC_KEY = "BEHCsX4IdAvE1qQ4YS7VOrRN_GwQthRCKYiHC3tHhOUFfdQk_FuBmF_r2U0MtHzY6F911i7O7GL0gGF_bGVneKU";
+// server's VAPID_PRIVATE_KEY environment variable (Vercel, sensitive), used by /api/reminders to send.
+export const VAPID_PUBLIC_KEY = "BOf594PO2CU0dx0XNc0ZoIGjVeQGsR-6aNtSFsc8uYtCKbG_9PgXukds2SFj6PjQliRg3S5AdH0SxW6FkaBjxAk";
 
 /** VAPID public key as the bytes PushManager.subscribe() wants. */
 export function vapidKeyBytes(): Uint8Array<ArrayBuffer> {

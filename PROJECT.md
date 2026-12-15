@@ -11,7 +11,8 @@
 - **Economy:** one coin is spent on everything; completing a task earns coins (easy 10, medium 25, hard 50, epic 100;
   no daily limit). Every check-off also earns **area points** in its life area (never spent) that unlock buildings. The focus timer pays
   1 coin per focused minute (5–60 minute sessions). Land expansions cost 300 coins each. One-time 200-coin rewards for adding the app to the home
-  screen and for turning on notifications.
+  screen and for turning on notifications. A daily bonus for the first check-off of each day (10, +5 per day played, up to 30;
+  counts days played, never resets), and one daily reminder push if nothing's been checked off yet.
 - **City game:** spend coins on residential, commercial, industrial and service buildings and place them on a grid.
   Lay roads (dirt, 2-lane, 4-lane; bridges over water) to connect them (a building only counts when it touches a road). Save up to buy more land.
   The city is shown in 3D (zoom, pan, rotate). Buildings unlock with area points from a matching life area (parks with health,
@@ -27,7 +28,7 @@
 
 - **Coins are integers** and only change through the Postgres functions (`complete_task`, `undo_task`,
   `buy_building`, `sell_building`, `buy_roads`, `buy_tiles`, `sell_buildings`, `buy_land`, `upgrade_building`,
-  `complete_focus`, `claim_reward`, `claim_achievement`). Every change is a row in the append-only `coin_ledger`; the balance
+  `complete_focus`, `claim_reward`, `claim_achievement`, `claim_daily_bonus`). Every change is a row in the append-only `coin_ledger`; the balance
   is the sum. Users can't insert, update or delete the ledger, completions or placed buildings directly.
 - **Game rules live in the database** (rewards, daily cap, unlocks, lot overlap, land prices). `src/lib/game.ts`
   mirrors the numbers for display only; keep both in sync and covered by tests.

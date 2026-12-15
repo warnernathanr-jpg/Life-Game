@@ -3,8 +3,8 @@
 import { Bell, BellRing, PartyPopper, Share, Smartphone } from "lucide-react";
 
 import { useEffect, useState, useTransition } from "react";
-import { claimReward, savePushSubscription } from "@/app/(game)/actions";
-import { vapidKeyBytes } from "@/lib/push";
+import { claimReward } from "@/app/(game)/actions";
+import { isStandalone, pushSupported, refreshSubscription, subscribeThisDevice } from "@/lib/push-client";
 import { track } from "@/lib/analytics";
 
 type Platform = "ios" | "android" | "desktop";
@@ -14,9 +14,6 @@ type BeforeInstallPromptEvent = Event & { prompt: () => Promise<void>; userChoic
 const SNOOZE_KEY = "lifecity:prompt-snooze";
 const SNOOZE_MS = 3 * 24 * 60 * 60 * 1000;
 
-function isStandalone() {
-  return window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-}
 function platform(): Platform {
   const ua = navigator.userAgent;
   if (/iPhone|iPad|iPod/.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1)) return "ios";
@@ -38,8 +35,10 @@ function snooze(which: string) {
 }
 
 /**
- * Popups for the two one-time rewards: add the app to the home screen (200 coins, paid when the app is opened from
- * the home screen), then turn on notifications there (200 more, paid once the device is subscribed).
+ * Popups for the two one-time rewards: turn on notifications for the daily reminder (200 coins, once the device is
+ * subscribed) and add the app to the home screen (200, paid when the app is opened from the home screen).
+ * Where pushes work without installing (Android, computers) the notifications popup comes first, after the first
+ * check-off; on iPhone it waits for the home-screen app.
  */
 export function RewardPrompts({ claimed, hold = false }: { claimed: string[]; hold?: boolean }) {
   const [prompt, setPrompt] = useState<Prompt>(null);
@@ -65,6 +64,8 @@ export function RewardPrompts({ claimed, hold = false }: { claimed: string[]; ho
     setPlat(p);
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
     const standalone = isStandalone();
+    // Devices that turned notifications on before the push key changed move to the new key, without asking again.
+    refreshSubscription().catch(() => {});
     if (standalone && !hasHome) {
       // Opened from the home screen: pay the install reward.
       start(async () => {
@@ -73,13 +74,13 @@ export function RewardPrompts({ claimed, hold = false }: { claimed: string[]; ho
       });
       return;
     }
-    if (!standalone && !hasHome && !snoozed("install") && !hold) {
-      const t = setTimeout(() => setPrompt("install"), 1500);
+    const canNotify = pushSupported() && Notification.permission !== "denied";
+    if (!hasNotify && canNotify && !snoozed("notify") && !hold) {
+      const t = setTimeout(() => setPrompt("notify"), 1500);
       return () => clearTimeout(t);
     }
-    const canNotify = "Notification" in window && "PushManager" in window && Notification.permission !== "denied";
-    if (standalone && hasHome && !hasNotify && canNotify && !snoozed("notify")) {
-      const t = setTimeout(() => setPrompt("notify"), 1500);
+    if (!standalone && !hasHome && !snoozed("install") && !hold) {
+      const t = setTimeout(() => setPrompt("install"), 1500);
       return () => clearTimeout(t);
     }
   }, [hasHome, hasNotify, hold]);
@@ -106,16 +107,8 @@ export function RewardPrompts({ claimed, hold = false }: { claimed: string[]; ho
     setError(null);
     start(async () => {
       try {
-        const permission = await Notification.requestPermission();
-        if (permission !== "granted") {
-          setError("Notifications are blocked. You can turn them on later in your phone's settings for LifeCity.");
-          return;
-        }
-        const reg = await navigator.serviceWorker.register("/sw.js");
-        await navigator.serviceWorker.ready;
-        const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidKeyBytes() }));
-        const saved = await savePushSubscription(sub.toJSON(), navigator.userAgent);
-        if (!saved.ok) return setError(saved.error);
+        const failed = await subscribeThisDevice();
+        if (failed) return setError(failed);
         const r = await claimReward("notifications");
         if (!r.ok) return setError(r.error);
         setPrompt("notified");
@@ -179,15 +172,15 @@ export function RewardPrompts({ claimed, hold = false }: { claimed: string[]; ho
             <div className="flex items-start gap-3">
               <Bell className="size-8 shrink-0 text-accent-text" aria-hidden />
               <div className="min-w-0 flex-1">
-                <h2 id="reward-h" className="font-bold">Turn on notifications</h2>
-                <p className="text-sm font-semibold text-coin">Get 200 more coins</p>
+                <h2 id="reward-h" className="font-bold">Get a daily reminder</h2>
+                <p className="text-sm font-semibold text-coin">Get 200 coins</p>
               </div>
               <button type="button" aria-label="Not now" onClick={() => close("notify")} className="flex size-9 items-center justify-center rounded-lg text-muted hover:bg-raised">×</button>
             </div>
-            <p className="mt-2 text-sm text-muted">Get a nudge for your habits and know when your focus timer is done. You can turn them off any time.</p>
+            <p className="mt-2 text-sm text-muted">One gentle nudge a day, only if you haven&apos;t checked off a task yet. Change the time or turn it off any time in Settings.</p>
             {error && <p role="alert" className="mt-2 text-sm text-bad">{error}</p>}
             <button type="button" className="btn-primary mt-4 w-full" disabled={pending} onClick={enableNotifications}>
-              {pending ? "Turning on…" : "Turn on notifications"}
+              {pending ? "Turning on…" : "Turn on reminders"}
             </button>
             <button type="button" className="link mt-3 text-sm" onClick={() => close("notify")}>Maybe later</button>
           </>
@@ -196,7 +189,7 @@ export function RewardPrompts({ claimed, hold = false }: { claimed: string[]; ho
         {prompt === "notified" && (
           <div className="text-center">
             <BellRing className="mx-auto size-10 text-good" aria-hidden />
-            <h2 id="reward-h" className="mt-1 font-bold">Notifications are on</h2>
+            <h2 id="reward-h" className="mt-1 font-bold">Reminders are on</h2>
             <p className="font-semibold text-coin">+200 coins</p>
             <button type="button" className="btn-primary mt-4 w-full" onClick={() => setPrompt(null)}>Great</button>
           </div>

@@ -8,6 +8,9 @@ import { AreaPoints } from "@/components/area-points";
 import { addDays, isHabit, summarizeHabit, type HabitSummary } from "@/lib/habits";
 import { daysUntilNext, dueLater, todoToday } from "@/lib/tasks";
 import { ScrollToHash } from "./scroll-to-hash";
+import { ReminderOpened } from "./reminder-opened";
+import { Gift } from "lucide-react";
+import { dailyBonus } from "@/lib/reminders";
 import { AddTaskForm } from "./add-task-form";
 import { TaskList } from "./task-list";
 import { CalendarBar, DayView, MonthView, WeekView, viewRange } from "./calendar";
@@ -18,12 +21,13 @@ export const metadata: Metadata = { title: "Tasks · LifeCity" };
 async function TasksPageContent({ searchParams }: { searchParams: PageProps<"/tasks">["searchParams"] }) {
   const sp = await searchParams;
   const { supabase } = await requireUser();
-  const [{ data: tasks }, { data: progress }, { data: types }, { data: profile }, { data: goals }] = await Promise.all([
+  const [{ data: tasks }, { data: progress }, { data: types }, { data: profile }, { data: goals }, { data: daily }] = await Promise.all([
     supabase.rpc("my_tasks"),
     supabase.rpc("my_progress").maybeSingle(),
     supabase.from("building_types").select("*").order("sort_order"),
     supabase.from("profiles").select("display_name").maybeSingle(),
     supabase.from("goals").select("id, title, target_date, completed_at"),
+    supabase.rpc("my_daily_bonus").maybeSingle(),
   ]);
   const today = tasks?.[0]?.today ?? new Date().toISOString().slice(0, 10);
   // Check-offs from the last 5 weeks, for each habit's recent rhythm.
@@ -80,6 +84,16 @@ async function TasksPageContent({ searchParams }: { searchParams: PageProps<"/ta
               : `${todo.length} to do · ${doneList.length} done`}
           </p>
         </div>
+
+        {!calendarOn && daily && (
+          <p className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${daily.paid_today ? "border-line text-muted" : "border-coin/50 text-ink"}`}>
+            <Gift className={`size-4 shrink-0 ${daily.paid_today ? "text-muted" : "text-coin"}`} aria-hidden />
+            {daily.paid_today
+              ? `Daily bonus collected: +${daily.coins} (day ${daily.day_number} played). Come back tomorrow for +${dailyBonus(daily.day_number)}.`
+              : `Daily bonus: your first check-off today earns +${daily.coins} extra.`}
+          </p>
+        )}
+        {sp.from === "reminder" && <ReminderOpened />}
 
         <CalendarBar view={view} date={date} today={today} />
 

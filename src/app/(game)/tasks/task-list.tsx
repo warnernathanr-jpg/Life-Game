@@ -128,8 +128,8 @@ function TaskRow({
       } else {
         const r = await completeTask(task.id, slot);
         if (r.ok) {
-          setPop({ id: task.id, coins: r.coins, key: Date.now() });
-          setMessage({ text: `+${r.coins} coins for “${task.title}” (${label})!`, tone: "good" });
+          setPop({ id: task.id, coins: r.coins + r.dailyBonus, key: Date.now() });
+          setMessage({ text: `+${r.coins} coins for “${task.title}” (${label})!${dailyBonusText(r)}`, tone: "good" });
         } else setMessage({ text: r.error, tone: "bad" });
       }
     });
@@ -143,13 +143,13 @@ function TaskRow({
       } else {
         const r = await completeTask(task.id);
         if (r.ok) {
-          setPop({ id: task.id, coins: r.coins, key: Date.now() });
+          setPop({ id: task.id, coins: r.coins + r.dailyBonus, key: Date.now() });
           const bonus = r.coins - Math.min(r.coins, task.reward);
           setMessage({
             text:
-              bonus > 0
+              (bonus > 0
                 ? `+${r.coins} coins! Milestone bonus for ${task.total_completions + 1} check-offs of “${task.title}”.`
-                : `+${r.coins} coins for “${task.title}”!`,
+                : `+${r.coins} coins for “${task.title}”!`) + dailyBonusText(r),
             tone: "good",
           });
         } else {
@@ -262,6 +262,11 @@ function TaskRow({
 }
 
 /** Last 7 days as dots, a gentle consistency line, and the next milestone. Nothing here ever resets. */
+/** " Daily bonus +15 (day 2 played)." after the first check-off of the day. */
+function dailyBonusText(r: { dailyBonus: number; dayNumber: number }) {
+  return r.dailyBonus > 0 ? ` Daily bonus +${r.dailyBonus} (day ${r.dayNumber} played).` : "";
+}
+
 function HabitRhythm({ habit, total }: { habit: HabitSummary; total: number }) {
   const next = nextMilestone(total);
   const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });

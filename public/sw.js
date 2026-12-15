@@ -15,6 +15,7 @@ self.addEventListener("push", (event) => {
       body: data.body || "",
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
+      tag: data.tag || undefined,
       data: { url: data.url || "/city" },
     }),
   );
