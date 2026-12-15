@@ -568,6 +568,21 @@ function CameraRig({
     };
   }, [gl, camera, invalidate, size]);
 
+  // Depth precision: the road surface sits only ~0.01 above the grass and its paint a few thousandths above the asphalt.
+  // With a fixed near plane of 0.1 the depth buffer can't tell those apart from far away (zoomed out over a big city,
+  // especially on phones), so distant roads flickered with grass showing through. The near plane moves out with the zoom
+  // distance instead: the camera always sits well above the ground, so nothing comes that close to it.
+  useFrame((state) => {
+    const c = controls.current;
+    const persp = state.camera as THREE.PerspectiveCamera;
+    if (!c || !persp.isPerspectiveCamera) return;
+    const near = Math.max(0.1, persp.position.distanceTo(c.target) * 0.03);
+    if (Math.abs(near - persp.near) > persp.near * 0.02) {
+      persp.near = near;
+      persp.updateProjectionMatrix();
+    }
+  });
+
   // Frame the whole city on first load and whenever the land grows.
   useLayoutEffect(() => {
     reset();
@@ -686,8 +701,9 @@ function Ground({ size, showGrid = true }: { size: number; showGrid?: boolean })
   );
 }
 
-/** How far roads (and the traffic on them) sit below their modelled height: the asphalt's top ends just above the ground. */
-const ROAD_DROP = 0.024;
+/** How far roads (and the traffic on them) sit below their modelled height: the asphalt's top ends 0.01 above the ground
+ * (not less: any closer and the grass shows through distant roads). Paint sits 0.006 above the asphalt for the same reason. */
+const ROAD_DROP = 0.02;
 
 const ROAD_PARTS = {
   asphalt: mat("#4b5563"),
@@ -741,7 +757,7 @@ function Roads({ tiles, roads, variant }: { tiles: Lot[]; roads: Set<string>; va
               // From the turning point (plus half a rut, so the joint is square) out to the tile edge along this arm.
               const len = 0.5 - k * R + W / 2;
               const mid = len / 2 - W / 2;
-              ruts.push(m(px + dx * mid, 0.032, pz + dz * mid, dx ? len : W, 0.004, dz ? len : W));
+              ruts.push(m(px + dx * mid, 0.034, pz + dz * mid, dx ? len : W, 0.004, dz ? len : W));
             }
           }
           continue;
@@ -749,16 +765,16 @@ function Roads({ tiles, roads, variant }: { tiles: Lot[]; roads: Set<string>; va
         if (arms.length >= 3) {
           // A junction: a square of ruts in the middle. Each arm's ruts run from the square to the tile edge, and the
           // square's sides are only drawn where no road leaves, so tracks turn cleanly instead of crossing.
-          for (const [ax, az] of arms) for (const off of [-R, R]) strip(ruts, ax, az, off, 0.5 - R + W / 2, W, 0.032, R - W / 2);
+          for (const [ax, az] of arms) for (const off of [-R, R]) strip(ruts, ax, az, off, 0.5 - R + W / 2, W, 0.034, R - W / 2);
           for (const [dx, dz] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
             if (arms.some(([ax, az]) => ax === dx && az === dz)) continue;
             const len = 2 * R + W;
-            ruts.push(m(cx + dx * R, 0.032, cz + dz * R, dz ? len : W, 0.004, dx ? len : W));
+            ruts.push(m(cx + dx * R, 0.034, cz + dz * R, dz ? len : W, 0.004, dx ? len : W));
           }
           continue;
         }
         const list = arms.length ? arms : [[1, 0], [-1, 0]];
-        for (const [ax, az] of list) for (const off of [-R, R]) strip(ruts, ax, az, off, 0.5, W, 0.032);
+        for (const [ax, az] of list) for (const off of [-R, R]) strip(ruts, ax, az, off, 0.5, W, 0.034);
         continue;
       }
       // Curbs on sides without a neighboring road; corner posts always (junctions read cleanly).
@@ -776,22 +792,22 @@ function Roads({ tiles, roads, variant }: { tiles: Lot[]; roads: Set<string>; va
           for (let i = -3; i <= 3; i++) {
             const across = i * 0.085;
             white.push(
-              m(cx + ax * along + (az ? across : 0), 0.032, cz + az * along + (ax ? across : 0), ax ? 0.14 : 0.045, 0.004, az ? 0.14 : 0.045),
+              m(cx + ax * along + (az ? across : 0), 0.034, cz + az * along + (ax ? across : 0), ax ? 0.14 : 0.045, 0.004, az ? 0.14 : 0.045),
             );
           }
         }
         continue;
       }
       if (variant === "two") {
-        if (arms.length === 0) yellow.push(m(cx, 0.032, cz, 0.3, 0.004, 0.05));
-        for (const [ax, az] of arms) strip(yellow, ax, az, 0, 0.22, 0.05, 0.032, 0.19);
+        if (arms.length === 0) yellow.push(m(cx, 0.034, cz, 0.3, 0.004, 0.05));
+        for (const [ax, az] of arms) strip(yellow, ax, az, 0, 0.22, 0.05, 0.034, 0.19);
       } else {
         const list = arms.length ? arms : [[1, 0], [-1, 0]];
         for (const [ax, az] of list) {
-          strip(yellow, ax, az, -0.025, 0.5, 0.025, 0.032); // double yellow
-          strip(yellow, ax, az, 0.025, 0.5, 0.025, 0.032);
-          strip(white, ax, az, -0.21, 0.2, 0.025, 0.032, 0.2); // lane dashes
-          strip(white, ax, az, 0.21, 0.2, 0.025, 0.032, 0.2);
+          strip(yellow, ax, az, -0.025, 0.5, 0.025, 0.034); // double yellow
+          strip(yellow, ax, az, 0.025, 0.5, 0.025, 0.034);
+          strip(white, ax, az, -0.21, 0.2, 0.025, 0.034, 0.2); // lane dashes
+          strip(white, ax, az, 0.21, 0.2, 0.025, 0.034, 0.2);
         }
       }
     }

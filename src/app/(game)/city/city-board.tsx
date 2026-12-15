@@ -441,6 +441,7 @@ export function CityBoard(props: {
   const [statsOpen, setStatsOpen] = useState(false);
   // Full screen is its own page (/play) showing only the map, so it opens the same way every time.
   const full = !!props.standalone;
+  const fullHeight = useWholeScreenHeight(full);
   const fullRef = useRef(full);
   const modeRef = useRef<Mode>(mode);
   useEffect(() => {
@@ -1498,6 +1499,7 @@ export function CityBoard(props: {
                 ? "fixed inset-0 z-50 h-dvh w-screen overflow-hidden bg-raised"
                 : "relative h-[50vh] max-h-[720px] min-h-[300px] overflow-hidden sm:h-[58vh] rounded-2xl border-4 border-line bg-raised shadow-inner"
             }
+            style={full && fullHeight ? { height: fullHeight } : undefined}
             role={full ? "dialog" : undefined}
             aria-modal={full || undefined}
             aria-label={full ? `${props.cityName}, full screen` : undefined}
@@ -2080,4 +2082,42 @@ export function CityBoard(props: {
       </div>
     </div>
   );
+}
+
+/**
+ * The phone's whole screen height for the full-screen map, when the page's own viewport stops short of it.
+ *
+ * In the iPhone home-screen app (with the see-through status bar) the viewport can end above the bottom of the screen:
+ * 100dvh and `bottom: 0` both stop about a status bar's height short, so a strip of page background showed under the
+ * map. There the app always fills the screen, so the screen's size is the true height. Returns null (keep the normal
+ * full-viewport size) everywhere else: browsers, desktops, tablet windows narrower than the screen, or no gap.
+ */
+function useWholeScreenHeight(on: boolean): number | null {
+  const [height, setHeight] = useState<number | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    const measure = () => {
+      const standalone =
+        window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
+      const phone = window.matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
+      if (!standalone || !phone) return setHeight(null);
+      const portrait = window.innerHeight >= window.innerWidth;
+      const long = Math.max(screen.width, screen.height);
+      const short = Math.min(screen.width, screen.height);
+      const screenW = portrait ? short : long;
+      const screenH = portrait ? long : short;
+      const viewH = Math.min(window.innerHeight, document.documentElement.clientHeight || window.innerHeight);
+      const gap = screenH - viewH;
+      // Only when the app spans the screen's width and the gap is small (a status bar or home indicator, not a keyboard).
+      setHeight(Math.abs(window.innerWidth - screenW) <= 2 && gap > 1 && gap <= 120 ? screenH : null);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    window.addEventListener("orientationchange", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("orientationchange", measure);
+    };
+  }, [on]);
+  return height;
 }
