@@ -7,7 +7,7 @@ insert into public.coin_ledger (user_id, amount, kind, reason) values ('f5111111
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"f5111111-1111-1111-1111-111111111111"}', true);
 
-select is(public.max_city_size(), 50, 'the largest city is 50×50');
+select is(public.max_city_size(), 80, 'the largest city is 80×80');
 -- A crossing at (2,2) with a stop sign, plus a house beside it.
 select public.buy_tiles('road', '[[1,2],[2,2],[3,2],[2,1],[2,3]]'::jsonb);
 select public.place_road_control(2, 2, 'stop');

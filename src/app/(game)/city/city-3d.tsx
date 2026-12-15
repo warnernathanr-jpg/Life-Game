@@ -7,7 +7,7 @@ import * as THREE from "three";
 import type { MapControls as MapControlsImpl } from "three-stdlib";
 import { AVENUE_TYPE, BRIDGE_TYPE, DIRT_ROAD_TYPE, effectiveFacing, isRoadType, FACING_ROTATION, key, type Facing, rowJoins, roadSet, roadShape, ROAD_TYPE, strokePath, boxPath, type Lot, type Tile } from "@/lib/roads";
 import { layerColor, transitShare, type LayerCell } from "@/lib/layers";
-import { MAX_CITY_SIZE, worldOffset } from "@/lib/game";
+import { worldOffset, worldSize } from "@/lib/game";
 import { lakeBanks } from "@/lib/lake-banks";
 import { across, distToRoundLand, LAKE_ROUND, LEFT_OF, ROUND_CENTRE, roundFacing, roundOutline, roundToWorld, waterSet } from "@/lib/lakes";
 import { Clouds } from "./clouds";
@@ -639,7 +639,7 @@ function CameraRig({
       screenSpacePanning={false}
       enablePan={panEnabled}
       minDistance={3}
-      maxDistance={Math.max(size * 2.6 + 10, MAX_CITY_SIZE * 1.4)}
+      maxDistance={Math.max(size * 2.6 + 10, worldSize(size) * 1.4)}
       minPolarAngle={0.15}
       maxPolarAngle={Math.PI / 2.25}
       onChange={keepOverCity}
@@ -675,7 +675,7 @@ function Ground({ size, showGrid = true }: { size: number; showGrid?: boolean })
   }, [size, off]);
   return (
     <>
-      {/* Land beyond yours, out to the edge of the 50×50 world, which ends in a soil edge (nothing beyond it). */}
+      {/* Land beyond yours, out to the edge of the world (50 wide, or the city itself once it is bigger), which ends in a soil edge (nothing beyond it). */}
       <mesh rotation-x={-Math.PI / 2} position={[size / 2, -0.02, size / 2]} receiveShadow>
         <planeGeometry args={[size + off * 2, size + off * 2]} />
         <primitive object={grass.far} attach="material" />

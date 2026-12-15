@@ -10,10 +10,15 @@ import type {
 } from "./database.types";
 import { connectedIds } from "./roads";
 
-export const MAX_CITY_SIZE = 50; // public.max_city_size()
-/** The whole world is MAX_CITY_SIZE across; your land sits in its middle (each land purchase adds a ring of one tile). */
+export const MAX_CITY_SIZE = 80; // public.max_city_size()
+/** The wilds around a small city reach out to a 50-wide world; past 50 the world grows with the city. */
+const MIN_WORLD_SIZE = 50;
+/** How wide the world is: your land sits in its middle (each land purchase adds a ring of one tile). */
+export function worldSize(size: number) {
+  return Math.max(MIN_WORLD_SIZE, size);
+}
 export function worldOffset(size: number) {
-  return Math.max(0, Math.floor((MAX_CITY_SIZE - size) / 2));
+  return Math.max(0, Math.floor((worldSize(size) - size) / 2));
 }
 export const MAX_STROKE_TILES = 200; // public.max_stroke_tiles()
 export const REWARDS: Record<TaskDifficulty, number> = { easy: 10, medium: 25, hard: 50, epic: 100 }; // public.task_reward()
