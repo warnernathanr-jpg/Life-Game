@@ -3,7 +3,7 @@
 Where the project stands. Read with [PROJECT.md](./PROJECT.md) at the start of every session, and update this file
 when a piece of work is finished.
 
-_Last updated: 2026-12-13_
+_Last updated: 2026-12-15_
 
 ## Done
 
@@ -1223,6 +1223,20 @@ _Last updated: 2026-12-13_
 - **Auto**: the speed test only counted back-to-back frames under a second apart, so a phone too slow for that never fell back.
   While the city is animating, three frames over a second apart now count as slow too.
 - High quality looks the same (pixel diff of before/after renders: only the moving clouds and water differ).
+
+### 87. Eight more buildings (2026-12-15)
+- New models in `city/models-arch.tsx`: **Bakery** (brick, gable roof, striped awning, round hanging sign, oven chimney),
+  **Bookstore** (painted shop front with gold letters, bay window, two storeys), **Pharmacy** (stucco, glazed front, green cross
+  light box, drive-up window), **Farmers' Market** 2x1 (open timber hall over produce stalls, two umbrella stalls out front),
+  **Post Office** (brick, steps and pediment over the door, blue sign band, flag, mailbox, mail van), **Dog Park** (fenced lawn,
+  dog house, hurdle, tunnel, bench, two dogs), **Recycling Center** 2x1 (metal shed with roll-up doors, colored skips, conveyor,
+  bales) and **Solar Farm** 2x2 (three rows of tilted panels, fence, inverter hut). Icons in `icons.tsx`; shop forecourts in
+  `lot-dressing.tsx`; wall materials in `building-looks.ts`; the dog park counts as a park, the recycling center pollutes a
+  little (0.3), half the pharmacy's jobs need graduates.
+- Catalog rows: migration `20261215000000_more_buildings.sql` (bakery 90 / Personal 50, bookstore 130 / Knowledge 100, pharmacy
+  160 / Health 175, farmers' market 180 / Health 125, post office 180 / Work 100, dog park 70 / Health 50, recycling 200 / Work 200,
+  solar farm 300 / Work 300); 4 pgTAP tests (`more_buildings.test.sql`, not run here). **Not applied live yet**: the buildings
+  appear in the build menu once the owner applies it. Render sheet: project files `graphics/new-buildings/`.
 
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate

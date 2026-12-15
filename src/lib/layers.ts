@@ -44,7 +44,7 @@ export function transitShare(lots: Pick<Lot, "type_id">[]): number {
   return clamp((1.5 - transportFactor(lots)) / (1.5 - 0.35)) * 0.7;
 }
 const POLLUTERS: Record<string, number> = {
-  factory: 1, distribution: 0.8, workshop: 0.6, small_factory: 0.5, warehouse: 0.4, airport: 1,
+  factory: 1, distribution: 0.8, workshop: 0.6, small_factory: 0.5, warehouse: 0.4, recycling: 0.3, airport: 1,
 };
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
