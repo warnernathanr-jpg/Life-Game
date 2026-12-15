@@ -1259,6 +1259,17 @@ _Last updated: 2026-12-15_
 - Migrations `20261213000000_daily_reminders.sql`, `20261213000100_reminder_schedule.sql` (pg_cron + pg_net). 18 pgTAP tests
   (`daily_reminders.test.sql`), 2 unit tests (`reminders.test.ts`).
 
+### 88. Goals earn area points (2026-12-12)
+- A checked **goal step** and a **reached goal** now add area points to the goal's life area, as many as the coins they paid
+  (steps 10 / 25 / 50 / 100; a goal ten times its tier, from day 3; only the first 20 steps pay). Unchecking, deleting a
+  checked step or reopening takes the points back with the coins. Goals without a life area earn coins only. Points are
+  worked out live in `private.area_points()`, so changing a goal's area moves its points and deleting a goal removes them.
+- Goals page: "+25 coins and +25 Health points!" after a change, and the add form explains it; the Tasks page's Area points
+  card mentions goals. The "Well-rounded" badge still counts task check-offs only.
+- Migration `20261212000100_goal_area_points.sql` (applied live 2026-12-12). 7 pgTAP tests (`goal_area_points.test.sql`), run on local Postgres 16 with
+  pgTAP and a stand-in `auth` schema.
+
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).

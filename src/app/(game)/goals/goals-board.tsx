@@ -83,7 +83,11 @@ function GoalCard({ goal, steps, today }: { goal: GoalRow; steps: GoalStepRow[];
     start(async () => {
       const r = await fn();
       setError(r.ok ? null : (r.error ?? "Something went wrong."));
-      if (r.ok && typeof r.coins === "number" && r.coins !== 0) setNote(r.coins > 0 ? `+${r.coins} coins!` : `${r.coins} coins`);
+      if (r.ok && typeof r.coins === "number" && r.coins !== 0) {
+        // Goals with a life area earn as many area points as coins (and give them back on undo).
+        const pts = goal.area ? ` and ${r.coins > 0 ? "+" : ""}${r.coins} ${AREA_BY_ID[goal.area].label} points` : "";
+        setNote(r.coins > 0 ? `+${r.coins} coins${pts}!` : `${r.coins} coins${pts}`);
+      }
       else if (r.ok) setNote(null);
     });
   const ageDays = daysBetween(goal.created_at.slice(0, 10), today);
@@ -319,7 +323,7 @@ function AddGoalForm({ today }: { today: string }) {
           ))}
         </div>
         <p className="mt-1 text-xs text-muted">
-          Paid when you reach the goal, if you set it at least {MIN_DAYS} days before. Steps pay like tasks (easy +{REWARDS.easy} … epic +{REWARDS.epic}).
+          Paid when you reach the goal, if you set it at least {MIN_DAYS} days before. Steps pay like tasks (easy +{REWARDS.easy} … epic +{REWARDS.epic}). With a life area, steps and the goal also earn that many area points, which unlock buildings.
         </p>
       </fieldset>
       <label className="block">
