@@ -27,8 +27,8 @@ export type SurfaceKind = "wall" | "roof" | "glass" | "win" | "paint" | "leaf" |
 const BRICKS = ["#9c4a36", "#a65a3c", "#8a4b3a", "#b0704e", "#7d3f31", "#c08a62"];
 const STONE_IDS = new Set(["bank", "city_hall", "library", "museum", "police", "university", "high_school", "clock_tower"]);
 const CONCRETE_IDS = new Set(["office", "highrise", "hotel", "hospital", "parking", "cinema", "mall", "airport", "stadium"]);
-const METAL_IDS = new Set(["workshop", "warehouse", "factory", "small_factory", "distribution", "gas_station", "bus_station"]);
-const BRICK_IDS = new Set(["apartments", "house", "school", "fire_station", "corner_shop", "restaurant", "grocery", "community", "gym", "clinic"]);
+const METAL_IDS = new Set(["workshop", "warehouse", "factory", "small_factory", "distribution", "gas_station", "bus_station", "recycling"]);
+const BRICK_IDS = new Set(["apartments", "house", "school", "fire_station", "corner_shop", "restaurant", "grocery", "community", "gym", "clinic", "bakery", "bookstore", "post_office"]);
 
 function seedPick(seed: number, salt: number) {
   let h = Math.imul(seed ^ Math.imul(salt + 7, 0x9e3779b1), 0x85ebca6b);
@@ -41,6 +41,7 @@ export function wallFor(typeId: string, seed: number): WallKind {
   if (STONE_IDS.has(typeId)) return "stone";
   if (CONCRETE_IDS.has(typeId)) return "concrete";
   if (METAL_IDS.has(typeId)) return "metal";
+  if (typeId === "pharmacy") return "stucco";
   const r = seedPick(seed, 1);
   if (BRICK_IDS.has(typeId)) return r < 0.75 ? "brick" : "stucco";
   if (typeId === "luxury") return r < 0.6 ? "stucco" : "stone";

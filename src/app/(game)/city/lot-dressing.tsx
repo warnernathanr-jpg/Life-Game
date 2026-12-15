@@ -29,9 +29,11 @@ const ROW_DOORS: Record<string, { x: number; front: number; w: number }> = {
   highrise: { x: 0, front: 0.57, w: 0.32 },
 };
 /** Where each small shop's front wall is, so its paved forecourt reaches the building. */
-const SHOP_FRONTS: Record<string, number> = { corner_shop: 0.26, cafe: 0.15, restaurant: 0.25, clothing: 0.25 };
-const INDUSTRY = new Set(["factory", "small_factory", "warehouse", "workshop", "distribution"]);
-const SMALL_SHOPS = new Set(["corner_shop", "cafe", "restaurant", "clothing", "bank"]);
+const SHOP_FRONTS: Record<string, number> = {
+  corner_shop: 0.26, cafe: 0.15, restaurant: 0.25, clothing: 0.25, bakery: 0.23, bookstore: 0.2, pharmacy: 0.2, post_office: 0.22,
+};
+const INDUSTRY = new Set(["factory", "small_factory", "warehouse", "workshop", "distribution", "recycling"]);
+const SMALL_SHOPS = new Set(["corner_shop", "cafe", "restaurant", "clothing", "bank", "bakery", "bookstore", "pharmacy", "post_office"]);
 const BIG_SHOPS = new Set(["office", "cinema", "hotel", "mall"]);
 
 const CONCRETE = "#a8a29e";

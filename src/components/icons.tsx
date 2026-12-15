@@ -66,6 +66,14 @@ import {
   createLucideIcon,
   type LucideIcon,
   type LucideProps,
+  BookMarked,
+  Carrot,
+  Croissant,
+  Dog,
+  Mail,
+  Pill,
+  Recycle,
+  Sun,
 } from "lucide-react";
 
 // Road icons drawn in Lucide's style (24×24, 2px round strokes), seen from above, so each kind is easy to tell apart.
@@ -157,12 +165,18 @@ const BUILDING: Record<string, LucideIcon> = {
   hotel: Hotel,
   mall: ShoppingBag,
   office: Building2,
+  bakery: Croissant,
+  bookstore: BookMarked,
+  pharmacy: Pill,
+  farmers_market: Carrot,
   // Industrial
   small_factory: Factory,
   workshop: Hammer,
   factory: Factory,
   warehouse: Warehouse,
   distribution: Truck,
+  recycling: Recycle,
+  solar_farm: Sun,
   // Services
   city_hall: Landmark,
   police: Siren,
@@ -170,6 +184,7 @@ const BUILDING: Record<string, LucideIcon> = {
   hospital: Hospital,
   clinic: Stethoscope,
   advocacy_center: Rainbow,
+  post_office: Mail,
   // Knowledge
   school: School,
   high_school: Backpack,
@@ -177,6 +192,7 @@ const BUILDING: Record<string, LucideIcon> = {
   library: BookOpen,
   // Recreation
   park: Trees,
+  dog_park: Dog,
   court: BasketballIcon,
   garden: Flower2,
   central_park: Trees,
