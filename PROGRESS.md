@@ -1248,9 +1248,6 @@ _Last updated: 2026-12-15_
 - Migration `20261212000100_goal_area_points.sql` (applied live 2026-12-12). 7 pgTAP tests (`goal_area_points.test.sql`), run on local Postgres 16 with
   pgTAP and a stand-in `auth` schema.
 
-- **Locked building cards say what they need** (2026-12-15): the build menu showed only the points still missing ("75
-  Knowledge pts"), which read as the building's price in points; a player with 625 Knowledge thought the University (700) should
-  be open. Cards now say "Needs 700 Knowledge · 75 to go" (side list: "Needs 700 Knowledge points (75 to go)").
 
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate

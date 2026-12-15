@@ -156,7 +156,7 @@ export function Shop({
                   special
                     ? `${t.name}, ${special.note}`
                     : locked
-                      ? `${t.name}, locked: needs ${t.unlock_points} ${AREA_BY_ID[t.unlock_area!].label} points, ${remaining} to go`
+                      ? `${t.name}, locked: ${remaining} more ${AREA_BY_ID[t.unlock_area!].label} points`
                       : `${t.name}, ${t.cost} coins${short ? ", not enough coins" : ""}`
                 }
                 className={`flex w-full items-start gap-3 rounded-xl border p-2.5 text-left transition ${
@@ -183,7 +183,7 @@ export function Shop({
                     </span>
                   ) : locked ? (
                     <span className="mt-0.5 block text-xs text-muted">
-                      <Lock className="inline size-3" aria-hidden /> Needs {t.unlock_points} <AreaIcon area={t.unlock_area!} className="size-3" /> {AREA_BY_ID[t.unlock_area!].label} points ({remaining} to go)
+                      <Lock className="inline size-3" aria-hidden /> {remaining} more <AreaIcon area={t.unlock_area!} className="size-3" /> {AREA_BY_ID[t.unlock_area!].label} points to unlock
                     </span>
                   ) : (
                     <span className="mt-0.5 block text-xs text-muted">{t.description}</span>
