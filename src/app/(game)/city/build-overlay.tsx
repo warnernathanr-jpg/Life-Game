@@ -92,7 +92,7 @@ export function BuildOverlay({
                       </span>
                     ) : isLocked ? (
                       <span className="text-[11px] text-muted">
-                        <Lock className="inline size-3" aria-hidden /> {remaining} {AREA_BY_ID[t.unlock_area!].label} pts
+                        <Lock className="inline size-3" aria-hidden /> {remaining} more {AREA_BY_ID[t.unlock_area!].label} pts
                       </span>
                     ) : (
                       <span className={`text-xs font-bold ${short ? "text-bad" : "text-coin"}`}>
