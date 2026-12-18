@@ -104,7 +104,7 @@ begin
       (select count(*)::integer from public.friendships f where f.user_id = u.id),
       exists (select 1 from public.user_rewards r where r.user_id = u.id and r.reward = 'tutorial')
     from auth.users u left join public.profiles p on p.id = u.id
-    where u.id not in (select user_id from private.demo_users)
+    where not exists (select 1 from private.demo_users d where d.user_id = u.id)
     order by u.created_at desc
     limit 500;
 end $$;
