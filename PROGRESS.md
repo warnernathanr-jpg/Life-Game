@@ -1309,6 +1309,14 @@ _Last updated: 2027-01-01_
   Close. Offensive player and city names are refused (`private.name_allowed()`; at sign-up the name is left out instead).
 - Migration `20270101000000_app_store_requirements.sql` (applied live 2027-01-01). 24 pgTAP tests.
 
+### 94. Phone alert for player reports (2027-01-01)
+- When a player reports someone, every device where an **admin** has notifications on gets a push right away (`sendReportAlerts()` in
+  `src/lib/report-alerts.ts`, from `reportPlayer` in `after()`), and one more if the report is still open after 12 hours. Tapping opens
+  `/admin`. The alert never shows the reported name. Separate from the daily reminder's on/off setting.
+- The hourly `/api/reminders` job sends the 12-hour one and retries anything not delivered (a report is only marked once a push
+  service accepted the alert). Same shared secret as the daily reminders. Web push only: the iPhone app itself can't get these.
+- Migration `20270101010000_report_alerts.sql` (applied live 2027-01-01). 11 pgTAP tests, 1 unit test.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).

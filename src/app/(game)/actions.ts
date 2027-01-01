@@ -4,9 +4,11 @@ import { isIconName } from "@/lib/task-icons";
 import { ACHIEVEMENT_BY_ID } from "@/lib/achievements";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { gameError } from "@/lib/errors";
+import { sendReportAlerts } from "@/lib/report-alerts";
 import { track } from "@/lib/track";
 import { STARTER_TASKS } from "@/lib/tutorial";
 
@@ -701,7 +703,9 @@ export async function reportPlayer(id: string, reason: ReportReason): Promise<Ac
   if (!uuid.safeParse(id).success || !["name", "harassment", "cheating", "other"].includes(reason)) return { ok: false, error: gameError(null) };
   const { supabase } = await requireUser();
   const { error } = await supabase.rpc("report_player", { p_other: id, p_reason: reason });
-  return error ? { ok: false, error: gameError(error) } : { ok: true };
+  if (error) return { ok: false, error: gameError(error) };
+  after(() => sendReportAlerts().catch((e: unknown) => console.error("report alerts", e)));
+  return { ok: true };
 }
 
 export async function blockPlayer(id: string): Promise<ActionResult> {

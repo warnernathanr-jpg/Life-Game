@@ -3,6 +3,7 @@ import webpush from "web-push";
 import type { Database } from "@/lib/database.types";
 import { VAPID_PUBLIC_KEY } from "@/lib/push";
 import { reminderMessage } from "@/lib/reminders";
+import { sendReportAlerts } from "@/lib/report-alerts";
 import { supabaseKey, supabaseUrl } from "@/lib/supabase/env";
 
 // Sends the daily reminders. Called at the top of every hour by pg_cron in Supabase (migration
@@ -17,6 +18,12 @@ export async function POST(request: Request) {
   const privateKey = process.env.VAPID_PRIVATE_KEY;
   if (!secret || !privateKey) return Response.json({ error: "not_configured" }, { status: 503 });
   if (request.headers.get("x-reminder-secret") !== secret) return new Response(null, { status: 403 });
+
+  // Admin alerts about player reports: retries and the 12-hour reminder. Never holds up the players' reminders.
+  const reports = await sendReportAlerts().catch((e: unknown) => {
+    console.error("report alerts", e);
+    return 0;
+  });
 
   const supabase = createSupabase<Database>(supabaseUrl(), supabaseKey(), { auth: { persistSession: false } });
   const { data: due, error } = await supabase.rpc("reminders_due", { p_secret: secret });
@@ -45,5 +52,5 @@ export async function POST(request: Request) {
     }),
   );
   if (dead.length) await supabase.rpc("reminders_drop_devices", { p_secret: secret, p_endpoints: dead });
-  return Response.json({ players: pickFor.size, sent, dropped: dead.length });
+  return Response.json({ players: pickFor.size, sent, dropped: dead.length, reports });
 }
