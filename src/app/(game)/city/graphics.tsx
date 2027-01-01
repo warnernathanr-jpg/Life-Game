@@ -178,7 +178,7 @@ function Post({ night }: { night: number }) {
     <EffectComposer multisampling={0} enableNormalPass={false}>
       <N8AO aoRadius={1.6} distanceFalloff={0.8} intensity={4} quality="medium" halfRes />
       <Bloom intensity={0.25 + 0.6 * n} luminanceThreshold={0.92 - 0.3 * n} luminanceSmoothing={0.2} mipmapBlur />
-      <TiltShift2 blur={0.12} taper={0.6} />
+      <TiltShift2 blur={0.04} taper={0.6} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       <HueSaturation saturation={-0.12} />
       <BrightnessContrast brightness={0.02} contrast={0.08} />
