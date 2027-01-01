@@ -277,6 +277,16 @@ export type Database = {
       sync_achievements: { Args: Record<string, never>; Returns: number };
       mark_achievements_seen: { Args: Record<string, never>; Returns: undefined };
       my_achievement_coins: { Args: Record<string, never>; Returns: { badges: number; coins: number }[] };
+      delete_account: { Args: { p_confirm: string }; Returns: undefined };
+      block_player: { Args: { p_other: string }; Returns: undefined };
+      unblock_player: { Args: { p_other: string }; Returns: undefined };
+      my_blocked_players: { Args: Record<string, never>; Returns: { player_id: string; display_name: string | null; city_name: string }[] };
+      report_player: { Args: { p_other: string; p_reason: string }; Returns: undefined };
+      admin_reports: {
+        Args: Record<string, never>;
+        Returns: { id: number; created_at: string; reason: string; reported_id: string; reported_email: string | null; display_name: string | null; city_name: string | null; reporter_email: string | null }[];
+      };
+      admin_resolve_report: { Args: { p_id: number; p_clear_names?: boolean }; Returns: undefined };
       am_admin: { Args: Record<string, never>; Returns: boolean };
       admin_signups: { Args: { p_days?: number }; Returns: { day: string; signups: number; played: number }[] };
       admin_players: {

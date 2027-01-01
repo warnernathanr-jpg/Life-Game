@@ -54,6 +54,12 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       <button type="submit" disabled={pending} className="btn-primary w-full">
         {pending ? "One moment…" : mode === "login" ? "Sign in" : "Create my city"}
       </button>
+      {mode === "signup" && (
+        <p className="text-center text-xs text-muted">
+          By creating an account you agree to the <Link href="/terms" className="link">terms</Link> and{" "}
+          <Link href="/privacy" className="link">privacy policy</Link>.
+        </p>
+      )}
       <p className="text-center text-sm text-muted">
         {mode === "login" ? (
           <>New here? <Link href="/signup" className="link">Create an account</Link></>

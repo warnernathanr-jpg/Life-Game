@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
 import { formatCoins } from "@/lib/game";
+import { Reports } from "./reports";
 
 export const metadata: Metadata = { title: "Admin · LifeCity", robots: { index: false } };
 
@@ -12,12 +13,13 @@ async function AdminContent() {
   const { supabase } = await requireUser();
   const { data: isAdmin } = await supabase.rpc("am_admin");
   if (!isAdmin) notFound();
-  const [{ data: days }, { data: players }, { data: me }, { data: funnel }, { data: events }] = await Promise.all([
+  const [{ data: days }, { data: players }, { data: me }, { data: funnel }, { data: events }, { data: reports }] = await Promise.all([
     supabase.rpc("admin_signups", { p_days: 30 }),
     supabase.rpc("admin_players"),
     supabase.from("profiles").select("timezone").maybeSingle(),
     supabase.rpc("admin_funnel", { p_days: 30 }),
     supabase.rpc("admin_events", { p_days: 7 }),
+    supabase.rpc("admin_reports"),
   ]);
   const steps = (funnel ?? []).filter((r) => r.grp === "players");
   const visitors = (funnel ?? []).filter((r) => r.grp === "visitors");
@@ -51,6 +53,17 @@ async function AdminContent() {
           </div>
         ))}
       </dl>
+
+      <Reports
+        reports={(reports ?? []).map((r) => ({
+          id: r.id,
+          when: when(r.created_at),
+          reason: r.reason,
+          email: r.reported_email,
+          names: [r.city_name, r.display_name].filter(Boolean).join(" · "),
+          reporter: r.reporter_email,
+        }))}
+      />
 
       <section className="card" aria-labelledby="days-h">
         <h2 id="days-h" className="font-semibold">Sign-ups, last 14 days</h2>

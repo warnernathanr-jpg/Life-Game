@@ -3,6 +3,7 @@ import { Eye, Trophy, Users } from "lucide-react";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { formatCoins } from "@/lib/game";
+import { PlayerFlag } from "./player-flag";
 
 export async function Leaderboard() {
   const { supabase } = await requireUser();
@@ -46,9 +47,12 @@ export async function Leaderboard() {
                   <Eye className="size-4" aria-hidden /> Open
                 </a>
               ) : (
-                <Link href={`/visit/${r.user_id}`} className="flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2 text-sm text-accent-text hover:bg-raised">
-                  <Eye className="size-4" aria-hidden /> Visit
-                </Link>
+                <div className="flex shrink-0 items-center">
+                  <Link href={`/visit/${r.user_id}`} className="flex min-h-9 items-center gap-1 rounded-lg px-2 text-sm text-accent-text hover:bg-raised">
+                    <Eye className="size-4" aria-hidden /> Visit
+                  </Link>
+                  <PlayerFlag id={r.user_id} cityName={r.city_name} />
+                </div>
               )}
             </li>
           ))}

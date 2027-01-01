@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useConfirm } from "@/components/confirm";
 import { formatCoins } from "@/lib/game";
+import { PlayerFlag } from "./player-flag";
 import {
   acceptFriendRequest,
   addFriend,
@@ -166,6 +167,7 @@ export function FriendsBoard({
                   >
                     <X className="size-4" aria-hidden /> Decline
                   </button>
+                  <PlayerFlag id={r.other_id} cityName={r.city_name} />
                 </div>
               </li>
             ))}
@@ -350,6 +352,7 @@ export function FriendsBoard({
                   >
                     <UserMinus className="size-4" aria-hidden />
                   </button>
+                  <PlayerFlag id={f.friend_id} cityName={f.city_name} />
                 </div>
               </li>
             ))}

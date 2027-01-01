@@ -3,6 +3,7 @@
 import { isIconName } from "@/lib/task-icons";
 import { ACHIEVEMENT_BY_ID } from "@/lib/achievements";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { gameError } from "@/lib/errors";
@@ -609,7 +610,7 @@ export async function setDisplayName(name: string): Promise<ActionResult> {
   const clean = name.trim().replace(/\s+/g, " ").slice(0, 40);
   const { supabase, userId } = await requireUser();
   const { error } = await supabase.from("profiles").update({ display_name: clean || null }).eq("id", userId);
-  if (error) return { ok: false, error: "Couldn't save your name." };
+  if (error) return { ok: false, error: error.message === "name_not_allowed" ? gameError(error) : "Couldn't save your name." };
   refresh();
   return { ok: true };
 }
@@ -678,5 +679,55 @@ export async function resetProgress(confirmText: string): Promise<ActionResult> 
   const { error } = await supabase.rpc("reset_progress", { p_confirm: confirmText }).single();
   if (error) return { ok: false, error: gameError(error) };
   refresh();
+  return { ok: true };
+}
+
+/** Delete the account and everything in it, sign out here, and go to the start page. Only returns when it failed. */
+export async function deleteAccount(confirmText: string): Promise<ActionResult> {
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("delete_account", { p_confirm: confirmText });
+  if (error) return { ok: false, error: gameError(error) };
+  await supabase.auth.signOut({ scope: "local" });
+  redirect("/");
+}
+
+// ---------------------------------------------------------------------------
+// Reporting and blocking players
+// ---------------------------------------------------------------------------
+
+export type ReportReason = "name" | "harassment" | "cheating" | "other";
+
+export async function reportPlayer(id: string, reason: ReportReason): Promise<ActionResult> {
+  if (!uuid.safeParse(id).success || !["name", "harassment", "cheating", "other"].includes(reason)) return { ok: false, error: gameError(null) };
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("report_player", { p_other: id, p_reason: reason });
+  return error ? { ok: false, error: gameError(error) } : { ok: true };
+}
+
+export async function blockPlayer(id: string): Promise<ActionResult> {
+  if (!uuid.safeParse(id).success) return { ok: false, error: gameError(null) };
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("block_player", { p_other: id });
+  if (error) return { ok: false, error: gameError(error) };
+  refresh();
+  return { ok: true };
+}
+
+export async function unblockPlayer(id: string): Promise<ActionResult> {
+  if (!uuid.safeParse(id).success) return { ok: false, error: gameError(null) };
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("unblock_player", { p_other: id });
+  if (error) return { ok: false, error: gameError(error) };
+  refresh();
+  return { ok: true };
+}
+
+/** Admins only (the database checks): close a report, and optionally put the player's names back to the defaults. */
+export async function resolveReport(id: number, clearNames: boolean): Promise<ActionResult> {
+  if (!Number.isInteger(id)) return { ok: false, error: gameError(null) };
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("admin_resolve_report", { p_id: id, p_clear_names: clearNames === true });
+  if (error) return { ok: false, error: gameError(error) };
+  revalidatePath("/admin");
   return { ok: true };
 }

@@ -1300,6 +1300,15 @@ _Last updated: 2027-01-01_
 - `.github/workflows/ios.yml` builds the app and opens it in the iPhone simulator on pull requests that touch `mobile/`.
 - 3 unit tests (`native-reminders.test.ts`).
 
+### 93. What the App Store requires: delete account, privacy, block and report (2027-01-01)
+- **Settings → Delete account** (`delete_account('DELETE')`): removes the auth user, which cascades to everything, plus the visits
+  logged before sign-up. **/privacy**, **/terms** and **/support** (company name and contact address in `src/lib/site.ts`), linked
+  from Settings, the landing page and sign-up.
+- **Flag** beside every other player on the Friends page: report (name / harassment / cheating / other) and block. Blocked players
+  don't see each other in Top cities, can't visit or send requests; undo in Settings. Open reports are on `/admin` with Clear names /
+  Close. Offensive player and city names are refused (`private.name_allowed()`; at sign-up the name is left out instead).
+- Migration `20270101000000_app_store_requirements.sql` (applied live 2027-01-01). 24 pgTAP tests.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
