@@ -1,5 +1,6 @@
 "use client";
 
+import { haptic, keepScreenOn } from "@/lib/native";
 import { AreaIcon } from "@/components/icons";
 
 import { Bell, CircleCheck, CircleX, Coins, DoorOpen, PartyPopper, Smartphone } from "lucide-react";
@@ -285,6 +286,7 @@ function RunningView({
       const r = await completeFocus(session.id);
       if (r.ok) {
         navigator.vibrate?.([200, 100, 200]);
+        haptic("success");
         onWin(r.coins);
       } else if ("tooEarly" in r && tries++ < 5) {
         setTimeout(claim, 1500);
@@ -313,6 +315,7 @@ function RunningView({
 
   // Keep the screen on (where the browser supports it), and warn before closing the page.
   useEffect(() => {
+    const letSleep = keepScreenOn(); // iPhone app
     let lock: WakeLockSentinel | null = null;
     async function acquire() {
       try {
@@ -329,6 +332,7 @@ function RunningView({
     };
     window.addEventListener("beforeunload", beforeUnload);
     return () => {
+      letSleep();
       void lock?.release().catch(() => {});
       document.removeEventListener("visibilitychange", reacquire);
       window.removeEventListener("beforeunload", beforeUnload);

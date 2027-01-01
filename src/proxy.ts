@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isNativeUserAgent } from "@/lib/native-ua";
 import { originFromHeaders } from "@/lib/origin";
 import { supabaseKey, supabaseUrl } from "@/lib/supabase/env";
 
@@ -32,6 +33,10 @@ export async function proxy(request: NextRequest) {
   const signedIn = Boolean(data?.claims?.sub);
   const { pathname } = request.nextUrl;
 
+  // The iPhone app opens on /city and skips the website's landing page: someone new starts at sign-up.
+  if (!signedIn && (pathname === "/" || pathname === "/city") && isNativeUserAgent(request.headers.get("user-agent"))) {
+    return redirectWithCookies(request, response, "/signup");
+  }
   if (!signedIn && GAME_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     return redirectWithCookies(request, response, "/login");
   }
