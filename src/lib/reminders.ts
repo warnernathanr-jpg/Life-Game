@@ -25,3 +25,16 @@ export function reminderMessage(bonus: number, cityName: string | null, pick: nu
   ];
   return { title: "LifeCity", body: lines[Math.min(lines.length - 1, Math.floor(pick * lines.length))] };
 }
+
+export type ReportAlertKind = "new" | "reminder";
+
+/** The admins' alert about player reports. Leaves the names out: a reported name may be offensive. */
+export function reportAlertMessage(kind: ReportAlertKind, count: number, open: number): { title: string; body: string } {
+  if (kind === "reminder") {
+    return { title: "Player report still open", body: `${count === 1 ? "A report has" : `${count} reports have`} been waiting 12 hours. Tap to review.` };
+  }
+  return {
+    title: count === 1 ? "New player report" : `${count} new player reports`,
+    body: open > count ? `${open} reports are open. Tap to review.` : "Tap to review.",
+  };
+}
