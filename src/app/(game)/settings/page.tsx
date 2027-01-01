@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
 import Link from "next/link";
 import { SettingsForms } from "./settings-forms";
+import { BlockedPlayers } from "./blocked-players";
+import { DeleteAccount } from "./delete-account";
 import { ReminderSettings } from "./reminder-settings";
 import { DEFAULT_REMINDER_HOUR } from "@/lib/reminders";
 
@@ -10,11 +12,12 @@ export const metadata: Metadata = { title: "Settings · LifeCity" };
 
 async function SettingsContent() {
   const { email, supabase } = await requireUser();
-  const [{ data: profile }, { data: isAdmin }, { data: reminders }] = await Promise.all([
+  const [{ data: profile }, { data: isAdmin }, { data: reminders }, { data: blocked }] = await Promise.all([
     supabase.from("profiles").select("display_name").maybeSingle(),
     supabase.rpc("am_admin"),
     // Separate read: until the reminders migration is applied these columns don't exist, and the card stays hidden.
     supabase.from("profiles").select("reminders_on, reminder_hour").maybeSingle(),
+    supabase.rpc("my_blocked_players"),
   ]);
   return (
     <>
@@ -29,6 +32,8 @@ async function SettingsContent() {
       )}
       {reminders && <ReminderSettings on={reminders.reminders_on ?? true} hour={reminders.reminder_hour ?? DEFAULT_REMINDER_HOUR} />}
       <SettingsForms email={email} name={profile?.display_name ?? ""} />
+      {blocked && blocked.length > 0 && <BlockedPlayers players={blocked} />}
+      <DeleteAccount />
     </>
   );
 }

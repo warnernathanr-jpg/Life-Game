@@ -43,6 +43,10 @@ const MESSAGES: Record<string, string> = {
   unknown_city_code: "No city has that code. Check it and try again.",
   own_city_code: "That's your own city's code.",
   not_a_friend: "Add this city as a friend first.",
+  name_not_allowed: "Please pick a different name. Other players can see it.",
+  confirm_delete: "Type DELETE to confirm.",
+  unknown_player: "That player isn't here any more.",
+  too_many_reports: "That's a lot of reports for one day. Please email us instead (Settings, Support).",
 };
 
 export function gameError(error: { message?: string } | null | undefined): string {

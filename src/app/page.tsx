@@ -65,6 +65,11 @@ export default function Home() {
           </Link>
         </div>
       </section>
+      <footer className="flex flex-wrap justify-center gap-x-5 gap-y-2 border-t border-line px-4 py-6 text-sm">
+        <Link href="/privacy" className="link">Privacy</Link>
+        <Link href="/terms" className="link">Terms</Link>
+        <Link href="/support" className="link">Support</Link>
+      </footer>
     </main>
   );
 }
