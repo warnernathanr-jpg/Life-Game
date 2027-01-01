@@ -32,8 +32,10 @@ export function FocusTimer(props: {
   minutesToday: number;
   history: HistoryItem[];
   timezone: string;
+  /** Length to start on (the iPhone focus widget opens /focus?minutes=45). */
+  initialMinutes?: number;
 }) {
-  const [minutes, setMinutes] = useState(25);
+  const [minutes, setMinutes] = useState(props.initialMinutes ?? 25);
   const [label, setLabel] = useState("");
   const [area, setArea] = useState<LifeArea | null>(null);
   const [phase, setPhase] = useState<Phase>(props.running ? { kind: "running", session: props.running, offset: 0 } : { kind: "idle" });

@@ -8,13 +8,19 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         window = UIWindow(windowScene: windowScene)
-        window?.rootViewController = CAPBridgeViewController()
+        let link = connectionOptions.urlContexts.first.flatMap { WidgetLink(url: $0.url) }
+        window?.rootViewController = MainViewController(startLink: link)
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        // A tap on a widget while the app is already running.
+        if let link = URLContexts.first.flatMap({ WidgetLink(url: $0.url) }) {
+            (window?.rootViewController as? MainViewController)?.open(link)
+            return
+        }
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }
 

@@ -134,6 +134,17 @@ export type LedgerRow = {
   created_at: string;
 };
 
+/** widget_state(): what the iPhone widgets are made from (src/lib/widget.ts). */
+export type WidgetStateRow = {
+  today: string;
+  tasks: MyTaskRow[];
+  balance: number;
+  coins_today: number;
+  focus_minutes: number;
+  city_name: string | null;
+  population: number;
+};
+
 export type MyTaskRow = {
   id: string;
   title: string;
@@ -242,6 +253,10 @@ export type Database = {
         Returns: { user_id: string; endpoint: string; p256dh: string; auth: string; city_name: string | null; bonus: number }[];
       };
       reminders_drop_devices: { Args: { p_secret: string; p_endpoints: string[] }; Returns: number };
+      create_widget_token: { Args: Record<string, never>; Returns: string };
+      widget_state: { Args: { p_token: string }; Returns: WidgetStateRow };
+      widget_complete: { Args: { p_token: string; p_task_id: string; p_slot?: string }; Returns: number };
+      drop_widget_token: { Args: { p_token: string }; Returns: undefined };
       drop_push_subscription: { Args: { p_endpoint: string }; Returns: undefined };
       save_push_subscription: { Args: { p_endpoint: string; p_p256dh: string; p_auth: string; p_user_agent?: string | null }; Returns: undefined };
       reset_progress: { Args: { p_confirm: string }; Returns: { balance: number }[] };

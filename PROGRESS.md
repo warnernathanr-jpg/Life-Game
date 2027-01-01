@@ -1309,6 +1309,17 @@ _Last updated: 2027-01-01_
   Close. Offensive player and city names are refused (`private.name_allowed()`; at sign-up the name is left out instead).
 - Migration `20270101000000_app_store_requirements.sql` (applied live 2027-01-01). 24 pgTAP tests.
 
+### 94. iPhone home screen widgets (2027-01-02)
+- Four widgets in the iPhone app (`mobile/ios/App/Widgets`, iOS 17+, small and medium): **Tasks due today** (check off in place, with
+  coins and the daily bonus), **Focus timer** (15 / 25 / 45 / 60 opens `/focus?minutes=N`; no countdown, since leaving the app ends a
+  session), **My city** (a JPEG of the City page's map, `city/widget-picture.tsx`) and **Today at a glance**. See `mobile/README.md`.
+- **Widget keys**: widgets have no sign-in cookie, so the app asks for a key (`create_widget_token()`, only its hash is stored) that can
+  read what the widgets show (`widget_state`) and check off tasks (`widget_complete`), nothing else. `/api/widget` (GET / POST / DELETE)
+  uses `widgetView()` in `src/lib/widget.ts`. Keys: 5 per player, unused for 90 days expire, dropped on sign-out.
+- Check-offs from a widget are logged as `task_completed` with `from: "widget"`.
+- Migration `20270102000000_widgets.sql` (**not applied live yet**). 19 pgTAP tests (`widgets.test.sql`), 3 unit tests (`widget.test.ts`),
+  and `WidgetTests` in the iPhone app workflow.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
