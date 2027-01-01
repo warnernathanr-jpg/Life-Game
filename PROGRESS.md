@@ -1289,6 +1289,17 @@ _Last updated: 2027-01-01_
   It's a look, not a speed-up (High quality only), and grows toward the left and right edges of the screen, so it was strongest
   on wide screens. Before/after picture: project files `graphics/blur/`.
 
+### 92. iPhone app (2027-01-01)
+- `mobile/`: a Capacitor 8 shell around www.lifecity.app for the App Store (bundle id `app.lifecity`, iPhone only, its own
+  `package.json`). See `mobile/README.md`. Not submitted yet: needs the owner's Apple organization account.
+- The site spots the app by `LifeCityApp/` in the user agent (`src/lib/native-ua.ts`; `data-native` on `<html>` for CSS). In the app
+  (`src/lib/native.ts`): **daily reminders scheduled on the phone** (`planReminders()`, same rhythm and settings as the web ones,
+  planned again on every change, cleared on sign-out), **haptics** on check-offs, building and focus wins, the screen stays on
+  while focusing, someone new starts at sign-up instead of the landing page, and there's an offline page.
+- No coins for turning on notifications in the app (Apple's rule 5.1.2(i)); opening the app pays the home-screen reward.
+- `.github/workflows/ios.yml` builds the app and opens it in the iPhone simulator on pull requests that touch `mobile/`.
+- 3 unit tests (`native-reminders.test.ts`).
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).

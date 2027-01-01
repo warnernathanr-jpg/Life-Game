@@ -1,0 +1,49 @@
+name: iPhone app
+
+# Builds the iPhone app (mobile/) for the simulator, opens it, and keeps a picture of what it shows.
+on:
+  pull_request:
+    paths: ["mobile/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: xcodebuild -version
+      - name: Install and sync
+        working-directory: mobile
+        run: npm ci && npx cap sync ios
+      - name: Build for the simulator
+        working-directory: mobile/ios/App
+        run: >
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator
+          -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Open it in the simulator
+        working-directory: mobile/ios/App
+        run: |
+          id=$(xcrun simctl list devices available | grep -E '^ +iPhone' | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch --console-pty "$id" app.lifecity > app.log 2>&1 &
+          sleep 45
+          xcrun simctl io "$id" screenshot screen.png
+          grep '⚡️' app.log | head -40 || true
+          grep -q 'WebView loaded' app.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator
+          path: |
+            mobile/ios/App/screen.png
+            mobile/ios/App/app.log
+          if-no-files-found: ignore

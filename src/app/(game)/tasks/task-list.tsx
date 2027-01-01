@@ -1,5 +1,6 @@
 "use client";
 
+import { haptic } from "@/lib/native";
 import { CoinIcon } from "@/components/icons";
 
 import { CalendarDays, Check, Sprout, Target } from "lucide-react";
@@ -128,6 +129,7 @@ function TaskRow({
       } else {
         const r = await completeTask(task.id, slot);
         if (r.ok) {
+          haptic("success");
           setPop({ id: task.id, coins: r.coins + r.dailyBonus, key: Date.now() });
           setMessage({ text: `+${r.coins} coins for “${task.title}” (${label})!${dailyBonusText(r)}`, tone: "good" });
         } else setMessage({ text: r.error, tone: "bad" });
@@ -144,6 +146,7 @@ function TaskRow({
         const r = await completeTask(task.id);
         if (r.ok) {
           setPop({ id: task.id, coins: r.coins + r.dailyBonus, key: Date.now() });
+          haptic("success");
           const bonus = r.coins - Math.min(r.coins, task.reward);
           setMessage({
             text:
