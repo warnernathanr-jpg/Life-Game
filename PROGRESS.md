@@ -1315,7 +1315,7 @@ _Last updated: 2027-01-01_
   `/admin`. The alert never shows the reported name. Separate from the daily reminder's on/off setting.
 - The hourly `/api/reminders` job sends the 12-hour one and retries anything not delivered (a report is only marked once a push
   service accepted the alert). Same shared secret as the daily reminders. Web push only: the iPhone app itself can't get these.
-- Migration `20270101010000_report_alerts.sql` (**not applied live yet: apply it before deploying this code**). 11 pgTAP tests, 1 unit test.
+- Migration `20270101010000_report_alerts.sql` (applied live 2027-01-01). 11 pgTAP tests, 1 unit test.
 
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
