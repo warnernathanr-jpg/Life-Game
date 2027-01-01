@@ -18,7 +18,9 @@ export function ScrollToHash() {
         // Next.js handles the #hash itself just after (it can reset the scroll and take focus away), so repeat once it settles.
         for (const ms of [0, 500, 1200]) {
           setTimeout(() => {
-            if (el.getBoundingClientRect().top > 120 || el.getBoundingClientRect().top < 0) el.scrollIntoView({ behavior: ms ? "smooth" : "auto", block: "start" });
+            const top = el.getBoundingClientRect().top;
+            const bar = document.querySelector("[data-top-bar]")?.getBoundingClientRect().bottom ?? 0; // the menu covers this much on phones
+            if (top > Math.max(bar, 0) + 120 || top < bar) el.scrollIntoView({ behavior: ms ? "smooth" : "auto", block: "start" });
             input?.focus({ preventScroll: true });
           }, ms);
         }
