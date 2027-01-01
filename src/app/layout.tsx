@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
-export const viewport: Viewport = { themeColor: "#070d20", viewportFit: "cover" }; // cover: the bottom menu sits on the screen edge as the browser bar hides
+export const viewport: Viewport = { themeColor: "#070d20", viewportFit: "cover" }; // cover: the page uses the whole screen; the header is padded below the status bar
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

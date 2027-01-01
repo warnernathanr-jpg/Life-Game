@@ -2,7 +2,7 @@
 
 import { ChartColumn, ListChecks, Map, Target, Timer } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 
 export const NAV = [
@@ -44,18 +44,39 @@ export function TopNav({ badges }: { badges?: NavBadges }) {
   );
 }
 
-/** Fixed tab bar at the bottom on phones. */
-export function BottomNav({ badges }: { badges?: NavBadges }) {
+/**
+ * Opens each page at its top. Next.js leaves the scroll alone when the new page already counts as visible, but on phones its
+ * heading can be hidden behind the menu. Back / forward (the browser restores the scroll) and #links are left alone.
+ */
+function useStartAtTop() {
+  const pathname = usePathname();
+  const last = useRef(pathname);
+  const wentBack = useRef(false);
+  useEffect(() => {
+    const onPop = () => {
+      wentBack.current = true;
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  useEffect(() => {
+    if (last.current === pathname) return;
+    last.current = pathname;
+    const back = wentBack.current;
+    wentBack.current = false;
+    if (back || location.hash) return;
+    window.scrollTo(0, 0);
+    document.querySelector(".app-frame > main")?.scrollTo(0, 0);
+  }, [pathname]);
+}
+
+/** Tab bar on phones, right under the header; both stay at the top while the page scrolls (see the game layout). */
+export function PhoneNav({ badges }: { badges?: NavBadges }) {
   const isActive = useActive();
+  useStartAtTop();
   return (
-    <nav
-      aria-label="Main"
-      // after:: a strip of the bar's colour hanging below it. On iPhones the home-screen app's "bottom: 0" can stop short of
-      // the screen edge (the home indicator area), which left a gap of page background under the bar; this fills it.
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-24 after:bg-surface md:hidden"
-      style={{ paddingBottom: "var(--nav-pad, env(safe-area-inset-bottom, 0px))" }}
-    >
-      <ul className="mx-auto grid max-w-lg grid-cols-5">
+    <nav aria-label="Main" className="border-b border-line bg-surface md:hidden">
+      <ul className="mx-auto grid max-w-lg grid-cols-5 pt-1">
         {NAV.map((l) => {
           const active = isActive(l.href);
           return (

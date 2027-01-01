@@ -121,7 +121,7 @@ export function RewardPrompts({ claimed, hold = false }: { claimed: string[]; ho
   if (!prompt) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-20 z-50 flex justify-center px-4 md:bottom-6" role="dialog" aria-modal="false" aria-labelledby="reward-h">
+    <div className="fixed inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-50 flex justify-center px-4" role="dialog" aria-modal="false" aria-labelledby="reward-h">
       <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-5 text-ink shadow-2xl">
         {prompt === "install" && (
           <>

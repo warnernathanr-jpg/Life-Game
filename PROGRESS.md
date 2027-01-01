@@ -3,7 +3,7 @@
 Where the project stands. Read with [PROJECT.md](./PROJECT.md) at the start of every session, and update this file
 when a piece of work is finished.
 
-_Last updated: 2026-12-15_
+_Last updated: 2027-01-01_
 
 ## Done
 
@@ -1278,6 +1278,11 @@ _Last updated: 2026-12-15_
 - Migration `20261212000100_goal_area_points.sql` (applied live 2026-12-12). 7 pgTAP tests (`goal_area_points.test.sql`), run on local Postgres 16 with
   pgTAP and a stand-in `auth` schema.
 
+### 90. Menu at the top on phones (2027-01-01)
+- At the owner's request the phone tab bar (City, Tasks, Goals, Focus, Stats) moved from the bottom of the screen to right under
+  the header (`PhoneNav` in `nav.tsx`). Header and menu stay at the top while the page scrolls: sticky in a browser; in the
+  home-screen app only `<main>` scrolls (`.app-frame` in `globals.css`, replaces `.app-scroll` and `--nav-pad`). Computers unchanged.
+- New pages open at their top (`useStartAtTop()`), and #links stop below the menu. The full-screen city's build bar stays at the bottom.
 
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
