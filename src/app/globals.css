@@ -246,3 +246,21 @@ body {
     overscroll-behavior: contain;
   }
 }
+
+/* The same in the iPhone app (mobile/), which isn't display-mode: standalone. themes.ts sets data-native before first paint. */
+@media (max-width: 767px) {
+  [data-native] .app-frame {
+    position: fixed;
+    inset: 0;
+  }
+  [data-native] .app-frame > main {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+[data-native] :is(a, button, nav, header) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}

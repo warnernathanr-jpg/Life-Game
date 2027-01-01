@@ -16,4 +16,4 @@ export const THEME_EVENT = "lifecity:theme";
 /** Runs before first paint (inline in <head>) so the saved theme shows without a flash. */
 export const THEME_BOOT_SCRIPT = `try{var t=localStorage.getItem(${JSON.stringify(THEME_KEY)});if(t&&${JSON.stringify(
   THEMES.map((t) => t.id),
-)}.indexOf(t)>-1)document.documentElement.dataset.theme=t}catch(e){}`;
+)}.indexOf(t)>-1)document.documentElement.dataset.theme=t}catch(e){}if(navigator.userAgent.indexOf("LifeCityApp/")>-1)document.documentElement.dataset.native=""`;

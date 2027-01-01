@@ -1,9 +1,13 @@
 import { Building2, Coins, Settings, Users } from "lucide-react";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { Suspense, cache } from "react";
 import { requireUser } from "@/lib/auth";
 import { formatCoins } from "@/lib/game";
+import { NativeReminders } from "@/components/native-reminders";
 import { RewardPrompts } from "@/components/reward-prompts";
+import { isNativeUserAgent } from "@/lib/native-ua";
+import { dailyBonus, DEFAULT_REMINDER_HOUR } from "@/lib/reminders";
 import { PhoneNav, TopNav } from "./nav";
 import { InviteRedeemer } from "@/components/invite";
 import { GettingStarted } from "@/components/getting-started";
@@ -52,6 +56,9 @@ export default function GameLayout({ children }: LayoutProps<"/">) {
       <InviteRedeemer />
       <Suspense>
         <Rewards />
+      </Suspense>
+      <Suspense>
+        <PhoneReminders />
       </Suspense>
     </>
   );
@@ -149,6 +156,29 @@ async function Rewards() {
   // A new player's first minutes are for the first task: the home-screen popup waits until they've checked one off.
   const hold = tutorialActive(tutorial) && !tutorial.has_checkoff;
   return <RewardPrompts claimed={(data ?? []).map((r) => r.reward)} hold={hold} />;
+}
+
+/** iPhone app only: what its on-phone reminders need to know (see src/lib/native.ts). */
+async function PhoneReminders() {
+  if (!isNativeUserAgent((await headers()).get("user-agent"))) return null;
+  const { supabase } = await requireUser();
+  const [{ data: profile }, { data: bonus }] = await Promise.all([
+    supabase.from("profiles").select("reminders_on, reminder_hour, city_name").maybeSingle(),
+    supabase.rpc("my_daily_bonus").maybeSingle(),
+  ]);
+  if (!profile) return null;
+  const doneToday = bonus?.paid_today ?? false;
+  const daysPlayed = Number(bonus?.day_number ?? 1) - (doneToday ? 0 : 1);
+  const unnamed = profile.city_name === "Click Here to Name City" || profile.city_name === "My City";
+  return (
+    <NativeReminders
+      on={profile.reminders_on ?? true}
+      hour={profile.reminder_hour ?? DEFAULT_REMINDER_HOUR}
+      doneToday={doneToday}
+      nextBonus={dailyBonus(daysPlayed)}
+      cityName={unnamed ? null : profile.city_name}
+    />
+  );
 }
 
 /** Friends link, with a red count of friend requests waiting for you. */

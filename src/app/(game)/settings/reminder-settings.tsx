@@ -4,9 +4,10 @@ import { Bell } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { claimReward, setReminders } from "../actions";
 import { isIOS, isStandalone, pushSupported, subscribeThisDevice, unsubscribeThisDevice } from "@/lib/push-client";
+import { isNativeApp, nativeReminderState, turnOffNativeReminders, turnOnNativeReminders } from "@/lib/native";
 import { REMINDER_HOURS } from "@/lib/reminders";
 
-type Device = "loading" | "on" | "off" | "blocked" | "ios-browser" | "unsupported";
+type Device = "loading" | "on" | "off" | "blocked" | "ios-browser" | "app-blocked" | "unsupported";
 
 /** Daily reminder: on/off and the time (saved on the account), plus whether this device gets them. */
 export function ReminderSettings({ on, hour }: { on: boolean; hour: number }) {
@@ -18,6 +19,10 @@ export function ReminderSettings({ on, hour }: { on: boolean; hour: number }) {
 
   useEffect(() => {
     (async () => {
+      if (isNativeApp()) {
+        const s = await nativeReminderState();
+        return setDevice(s === "on" ? "on" : s === "blocked" ? "app-blocked" : "off");
+      }
       if (!("Notification" in window) || !("serviceWorker" in navigator)) return setDevice("unsupported");
       if (!pushSupported()) return setDevice(isIOS() && !isStandalone() ? "ios-browser" : "unsupported");
       if (Notification.permission === "denied") return setDevice("blocked");
@@ -41,6 +46,11 @@ export function ReminderSettings({ on, hour }: { on: boolean; hour: number }) {
     setMsg(null);
     start(async () => {
       try {
+        if (isNativeApp()) {
+          const on = await turnOnNativeReminders();
+          setDevice(on ? "on" : "app-blocked");
+          return setMsg(on ? { text: "Reminders are on for this iPhone.", ok: true } : null);
+        }
         const failed = await subscribeThisDevice();
         if (failed) {
           setDevice(Notification.permission === "denied" ? "blocked" : "off");
@@ -58,7 +68,7 @@ export function ReminderSettings({ on, hour }: { on: boolean; hour: number }) {
   function turnOffHere() {
     setMsg(null);
     start(async () => {
-      await unsubscribeThisDevice().catch(() => {});
+      await (isNativeApp() ? turnOffNativeReminders() : unsubscribeThisDevice()).catch(() => {});
       setDevice("off");
       setMsg({ text: "This device won't get reminders.", ok: true });
     });
@@ -106,6 +116,7 @@ export function ReminderSettings({ on, hour }: { on: boolean; hour: number }) {
           <button type="button" className="btn-secondary" disabled={pending} onClick={turnOnHere}>Turn on for this device</button>
         )}
         {device === "blocked" && <p className="text-muted">Notifications are blocked for LifeCity in this browser&apos;s settings.</p>}
+        {device === "app-blocked" && <p className="text-muted">Notifications are off for LifeCity. Turn them on in your iPhone&apos;s Settings app, under LifeCity.</p>}
         {device === "ios-browser" && <p className="text-muted">On iPhone, reminders work from the home-screen app: Share → Add to Home Screen, then open LifeCity from there.</p>}
         {device === "unsupported" && <p className="text-muted">This browser can&apos;t show notifications.</p>}
       </div>

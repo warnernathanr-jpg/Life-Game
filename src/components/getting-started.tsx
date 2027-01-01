@@ -3,6 +3,7 @@
 // The Getting started card shown at the top of the app until the guide is finished (and its reward claimed) or skipped.
 // It lists the steps, ticks the ones already done and shows how to do the next one, with a button that goes there.
 // The first two steps happen right here: pick a suggested task (or write your own), then check it off in the card.
+import { haptic } from "@/lib/native";
 import { Check, Gift, PartyPopper, Pencil, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
@@ -37,8 +38,10 @@ export function GettingStarted({ state, guideTask }: { state: TutorialState; gui
     track("tutorial_cta", { step: "check", action: "check_in_card" });
     start(async () => {
       const r = await completeTask(task.id, task.slot, "guide");
-      if (r.ok) setEarned(r.coins + r.dailyBonus);
-      else setError(r.error);
+      if (r.ok) {
+        haptic("success");
+        setEarned(r.coins + r.dailyBonus);
+      } else setError(r.error);
     });
   }
 

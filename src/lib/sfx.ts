@@ -3,6 +3,8 @@
 // for demolishing and a little music-box chime for big moments (land, milestones, the first building). On by default; the
 // player can switch them off in Settings (remembered on this device).
 
+import { haptic } from "@/lib/native";
+
 export type Sfx = "click" | "build" | "demolish" | "fanfare";
 
 const KEY = "lifecity.sfx";
@@ -115,6 +117,7 @@ function poof(c: AudioContext, dest: AudioNode, at: number, peak: number) {
 
 /** Play a sound effect (does nothing when switched off, or before the page has had a tap). */
 export function playSfx(kind: Sfx, delay = 0) {
+  haptic(kind === "click" ? "tap" : kind === "fanfare" ? "success" : "thud"); // iPhone app only
   if (!sfxEnabled()) return;
   const o = output();
   if (!o) return;

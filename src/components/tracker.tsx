@@ -5,11 +5,17 @@
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { session, track } from "@/lib/analytics";
+import { clearNativeReminders, hideSplash, isNativeApp } from "@/lib/native";
 
 const SIGNED_OUT: Record<string, string> = { "/": "landing_view", "/signup": "signup_view", "/login": "login_view" };
 
 export function Tracker() {
   const pathname = usePathname();
+  useEffect(() => void hideSplash(), []);
+  useEffect(() => {
+    // Signed out in the iPhone app: don't keep reminding.
+    if (pathname in SIGNED_OUT) void clearNativeReminders().catch(() => {});
+  }, [pathname]);
   useEffect(() => {
     const s = session();
     if (s.isNew) {
@@ -18,6 +24,7 @@ export function Tracker() {
       track("session_start", {
         referrer: document.referrer ? new URL(document.referrer).hostname.slice(0, 100) : null,
         standalone,
+        native: isNativeApp(),
         mobile: window.matchMedia("(max-width: 767px)").matches,
         utm_source: params.get("utm_source")?.slice(0, 60) ?? null,
         invite: params.has("invite"),

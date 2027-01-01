@@ -6,6 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 import { claimReward } from "@/app/(game)/actions";
 import { isStandalone, pushSupported, refreshSubscription, subscribeThisDevice } from "@/lib/push-client";
 import { track } from "@/lib/analytics";
+import { isNativeApp, nativeReminderState, turnOnNativeReminders } from "@/lib/native";
 
 type Platform = "ios" | "android" | "desktop";
 type Prompt = "install" | "installed" | "notify" | "notified" | null;
@@ -39,6 +40,8 @@ function snooze(which: string) {
  * subscribed) and add the app to the home screen (200, paid when the app is opened from the home screen).
  * Where pushes work without installing (Android, computers) the notifications popup comes first, after the first
  * check-off; on iPhone it waits for the home-screen app.
+ * The iPhone app from the App Store only asks for reminders, and pays nothing for it: Apple doesn't allow rewards for
+ * turning notifications on (App Review Guideline 5.1.2(i)). Opening it pays the home-screen reward.
  */
 export function RewardPrompts({ claimed, hold = false }: { claimed: string[]; hold?: boolean }) {
   const [prompt, setPrompt] = useState<Prompt>(null);
@@ -46,6 +49,7 @@ export function RewardPrompts({ claimed, hold = false }: { claimed: string[]; ho
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [native, setNative] = useState(false);
   const hasHome = claimed.includes("home_screen");
   const hasNotify = claimed.includes("notifications");
 
@@ -62,6 +66,28 @@ export function RewardPrompts({ claimed, hold = false }: { claimed: string[]; ho
     const p = platform();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPlat(p);
+    if (isNativeApp()) {
+      setNative(true);
+      if (!hasHome) {
+        start(async () => {
+          const r = await claimReward("home_screen");
+          if (r.ok && r.coins > 0) setPrompt("installed");
+        });
+        return;
+      }
+      if (hold || snoozed("notify")) return;
+      let t: ReturnType<typeof setTimeout> | undefined;
+      let gone = false;
+      nativeReminderState()
+        .then((s) => {
+          if (s === "ask" && !gone) t = setTimeout(() => setPrompt((now) => now ?? "notify"), 1500);
+        })
+        .catch(() => {});
+      return () => {
+        gone = true;
+        clearTimeout(t);
+      };
+    }
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
     const standalone = isStandalone();
     // Devices that turned notifications on before the push key changed move to the new key, without asking again.
@@ -107,6 +133,11 @@ export function RewardPrompts({ claimed, hold = false }: { claimed: string[]; ho
     setError(null);
     start(async () => {
       try {
+        if (isNativeApp()) {
+          if (await turnOnNativeReminders()) setPrompt("notified");
+          else setError("Notifications are off for LifeCity. You can turn them on in your iPhone's Settings app.");
+          return;
+        }
         const failed = await subscribeThisDevice();
         if (failed) return setError(failed);
         const r = await claimReward("notifications");
@@ -161,9 +192,9 @@ export function RewardPrompts({ claimed, hold = false }: { claimed: string[]; ho
         {prompt === "installed" && (
           <div className="text-center">
             <PartyPopper className="mx-auto size-10 text-good" aria-hidden />
-            <h2 id="reward-h" className="mt-1 font-bold">Thanks for adding LifeCity!</h2>
+            <h2 id="reward-h" className="mt-1 font-bold">{native ? "Welcome to the app!" : "Thanks for adding LifeCity!"}</h2>
             <p className="font-semibold text-coin">+200 coins</p>
-            <button type="button" className="btn-primary mt-4 w-full" onClick={() => setPrompt(!hasNotify && "Notification" in window ? "notify" : null)}>Nice!</button>
+            <button type="button" className="btn-primary mt-4 w-full" onClick={() => setPrompt(!native && !hasNotify && "Notification" in window ? "notify" : null)}>Nice!</button>
           </div>
         )}
 
@@ -173,7 +204,7 @@ export function RewardPrompts({ claimed, hold = false }: { claimed: string[]; ho
               <Bell className="size-8 shrink-0 text-accent-text" aria-hidden />
               <div className="min-w-0 flex-1">
                 <h2 id="reward-h" className="font-bold">Get a daily reminder</h2>
-                <p className="text-sm font-semibold text-coin">Get 200 coins</p>
+                {!native && <p className="text-sm font-semibold text-coin">Get 200 coins</p>}
               </div>
               <button type="button" aria-label="Not now" onClick={() => close("notify")} className="flex size-9 items-center justify-center rounded-lg text-muted hover:bg-raised">×</button>
             </div>
@@ -190,7 +221,7 @@ export function RewardPrompts({ claimed, hold = false }: { claimed: string[]; ho
           <div className="text-center">
             <BellRing className="mx-auto size-10 text-good" aria-hidden />
             <h2 id="reward-h" className="mt-1 font-bold">Reminders are on</h2>
-            <p className="font-semibold text-coin">+200 coins</p>
+            {!native && <p className="font-semibold text-coin">+200 coins</p>}
             <button type="button" className="btn-primary mt-4 w-full" onClick={() => setPrompt(null)}>Great</button>
           </div>
         )}
