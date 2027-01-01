@@ -1284,6 +1284,11 @@ _Last updated: 2027-01-01_
   home-screen app only `<main>` scrolls (`.app-frame` in `globals.css`, replaces `.app-scroll` and `--nav-pad`). Computers unchanged.
 - New pages open at their top (`useStartAtTop()`), and #links stop below the menu. The full-screen city's build bar stays at the bottom.
 
+### 91. Softer edge blur in the 3D city (2027-01-01)
+- At the owner's request the tilt-shift blur is a third of its old strength (`TiltShift2` blur 0.12 → 0.04 in `graphics.tsx`).
+  It's a look, not a speed-up (High quality only), and grows toward the left and right edges of the screen, so it was strongest
+  on wide screens. Before/after picture: project files `graphics/blur/`.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
