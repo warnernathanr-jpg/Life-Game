@@ -16,7 +16,7 @@ a:focus-visible{outline:3px solid currentColor;outline-offset:3px;border-radius:
 .hero{background:var(--sky)}
 nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 24px;padding-block:18px}
 .logo{display:flex;align-items:center;gap:10px;font-weight:750;font-size:20px;text-decoration:none;min-height:44px}
-.links{display:flex;gap:24px}.links a{font-weight:600;text-decoration:none;min-height:44px;display:flex;align-items:center}.links a:hover{text-decoration:underline}
+.links{display:flex;flex-wrap:wrap;gap:0 24px}.links a{font-weight:600;text-decoration:none;min-height:44px;display:flex;align-items:center}.links a:hover{text-decoration:underline}
 .intro{display:grid;grid-template-columns:1.250fr 1fr;gap:20px 64px;align-items:end;padding-top:clamp(20px,3.500vw,52px);position:relative;z-index:1}
 .intro p:first-child{font-size:19px;max-width:34em}
 .acts{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-top:22px}
@@ -41,6 +41,9 @@ li p{color:#c9d8e3}
 dl>div{display:grid;grid-template-columns:9em 1fr;gap:16px;padding-block:15px;border-bottom:1px solid #c5d3dd}
 dl>div:first-child{padding-top:6px}
 dt{color:#4a6172}dd{font-weight:650}
+.mid{align-items:center}.two svg{width:100%;height:auto}
+.laundry{background:#c4ece5}.laundry dl{margin-top:26px}.laundry dl>div{border-color:#8fcfc4}.laundry dt{color:#0f5450}.laundry dd{font-weight:500}
+.rent{background:#f3e6cc}
 .contact{background:var(--grass);color:#fff}
 .mail{display:inline-block;margin-top:26px;font-size:clamp(19px,3.600vw,40px);font-weight:700;letter-spacing:-.02em;color:var(--corn);overflow-wrap:anywhere}
 footer{background:var(--grass);color:#d5e3d1;font-size:15px;border-top:1px solid #47703f}
