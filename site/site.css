@@ -52,5 +52,5 @@ footer p:last-child{margin-left:auto}
 .lost{background:var(--sky);min-height:100vh;display:grid;place-items:center}.lost h1{margin:20px 0 28px}
 @media(max-width:860px){.intro,.appgrid,.two{grid-template-columns:1fr}.appgrid{gap:0}.three{grid-template-columns:1fr;gap:24px}.phone{width:300px;height:420px}}
 @media(max-width:700px){.city{height:auto;aspect-ratio:1;margin-top:-6vw}footer p:last-child{margin-left:0}}
-@media(max-width:480px){ol{grid-template-columns:1fr;gap:22px}.links{gap:20px}dl>div{grid-template-columns:7em 1fr}}
+@media(max-width:480px){ol{grid-template-columns:1fr;gap:22px}.links{gap:0 16px;font-size:15px}dl>div{grid-template-columns:7em 1fr}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
