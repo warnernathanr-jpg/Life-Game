@@ -1,6 +1,6 @@
 """Fills in the company details and writes the finished site to ./public."""
 import re, shutil
-EMAIL = ""  # contact address; while empty, the Contact section and its links are left out
+EMAIL = "support@nachoenterprisesllc.com"  # contact address; while empty, the Contact section and its links are left out
 LEGAL = "Nacho Enterprises"  # set to the exact registered LLC name once confirmed
 shutil.copytree("site", "public", dirs_exist_ok=True)
 html = open("site/index.html", encoding="utf-8").read()
