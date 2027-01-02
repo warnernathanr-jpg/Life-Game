@@ -5,6 +5,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { session, track } from "@/lib/analytics";
+import { disconnectWidgets } from "@/lib/native-widgets";
 import { clearNativeReminders, hideSplash, isNativeApp } from "@/lib/native";
 
 const SIGNED_OUT: Record<string, string> = { "/": "landing_view", "/signup": "signup_view", "/login": "login_view" };
@@ -13,8 +14,10 @@ export function Tracker() {
   const pathname = usePathname();
   useEffect(() => void hideSplash(), []);
   useEffect(() => {
-    // Signed out in the iPhone app: don't keep reminding.
-    if (pathname in SIGNED_OUT) void clearNativeReminders().catch(() => {});
+    // Signed out in the iPhone app: don't keep reminding, and empty the widgets.
+    if (!(pathname in SIGNED_OUT)) return;
+    void clearNativeReminders().catch(() => {});
+    void disconnectWidgets();
   }, [pathname]);
   useEffect(() => {
     const s = session();

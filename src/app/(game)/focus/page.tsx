@@ -5,7 +5,9 @@ import { FocusTimer } from "./focus-timer";
 
 export const metadata: Metadata = { title: "Focus · LifeCity" };
 
-async function FocusPageContent() {
+async function FocusPageContent({ searchParams }: { searchParams: PageProps<"/focus">["searchParams"] }) {
+  const asked = Number((await searchParams).minutes);
+  const initialMinutes = Number.isInteger(asked) && asked >= 5 && asked <= 60 && asked % 5 === 0 ? asked : undefined;
   const { supabase } = await requireUser();
   const { data: profile } = await supabase.from("profiles").select("timezone").maybeSingle();
   const tz = profile?.timezone ?? "UTC";
@@ -30,6 +32,7 @@ async function FocusPageContent() {
       minutesToday={minutes}
       history={todays.map((s) => ({ id: s.id, minutes: s.minutes, label: s.label, status: s.status, coins: s.coins, startedAt: s.started_at }))}
       timezone={tz}
+      initialMinutes={initialMinutes}
     />
   );
 }
@@ -40,10 +43,10 @@ function stillClaimable<T extends { status: string; ends_at: string }>(list: T[]
   return list.find((s) => s.status === "running" && new Date(s.ends_at).getTime() + 10 * 60_000 > now) ?? null;
 }
 
-export default function FocusPage() {
+export default function FocusPage({ searchParams }: PageProps<"/focus">) {
   return (
     <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
-      <FocusPageContent />
+      <FocusPageContent searchParams={searchParams} />
     </Suspense>
   );
 }

@@ -3,7 +3,7 @@
 Where the project stands. Read with [PROJECT.md](./PROJECT.md) at the start of every session, and update this file
 when a piece of work is finished.
 
-_Last updated: 2027-01-01_
+_Last updated: 2027-01-02_
 
 ## Done
 
@@ -1316,6 +1316,17 @@ _Last updated: 2027-01-01_
 - The hourly `/api/reminders` job sends the 12-hour one and retries anything not delivered (a report is only marked once a push
   service accepted the alert). Same shared secret as the daily reminders. Web push only: the iPhone app itself can't get these.
 - Migration `20270101010000_report_alerts.sql` (applied live 2027-01-01). 11 pgTAP tests, 1 unit test.
+
+### 95. iPhone home screen widgets (2027-01-02)
+- Four widgets in the iPhone app (`mobile/ios/App/Widgets`, iOS 17+, small and medium): **Tasks due today** (check off in place, with
+  coins and the daily bonus), **Focus timer** (15 / 25 / 45 / 60 opens `/focus?minutes=N`; no countdown, since leaving the app ends a
+  session), **My city** (a JPEG of the City page's map, `city/widget-picture.tsx`) and **Today at a glance**. See `mobile/README.md`.
+- **Widget keys**: widgets have no sign-in cookie, so the app asks for a key (`create_widget_token()`, only its hash is stored) that can
+  read what the widgets show (`widget_state`) and check off tasks (`widget_complete`), nothing else. `/api/widget` (GET / POST / DELETE)
+  uses `widgetView()` in `src/lib/widget.ts`. Keys: 5 per player, unused for 90 days expire, dropped on sign-out.
+- Check-offs from a widget are logged as `task_completed` with `from: "widget"`.
+- Migration `20270102000000_widgets.sql` (applied live 2027-01-02). 19 pgTAP tests (`widgets.test.sql`), 3 unit tests (`widget.test.ts`),
+  and `WidgetTests` in the iPhone app workflow.
 
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate

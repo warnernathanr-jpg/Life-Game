@@ -25,6 +25,7 @@ import { DayNight, GRID_MAT, StreetLights, useSun, WATER_LIGHT } from "./day-nig
 import { RoadControls } from "./road-controls";
 import { CityGraphics, grassTexture, useLodUpdates } from "./graphics";
 import { LodInstances } from "./lod";
+import { WidgetPicture } from "./widget-picture";
 import type { RoadControlKind } from "@/lib/database.types";
 import { BOX, BuildingModel, GoodsMarker, MODEL_HEIGHT, NoRoadMarker, OCTA, WorkerMarker, colorSeed, leafMat, mat } from "./models";
 import { BARK, FAR_SHAPE, FIR, FIR_GREENS, FOLIAGE_ON, GRASS, LEAF_BUSH, LEAF_CROWN, LEAF_GREENS, TRUNK } from "./foliage";
@@ -34,6 +35,8 @@ import { withGrassVariation } from "./grass";
 export type Preview = { tiles: Tile[]; ok: boolean; height?: number } | null;
 
 export type City3DProps = {
+  /** Keep a picture of this view for the iPhone city widget (the City page, where the camera frames the whole city). */
+  widgetPicture?: boolean;
   size: number;
   lots: Lot[];
   /** Buildings with no road beside them (red marker). */
@@ -419,6 +422,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         </group>
       </group>
       <CityGraphics size={size} version={lots} sun={sun} moving={isMoving} />
+      {props.widgetPicture && <WidgetPicture version={lots} />}
 
       {props.selectedId && <Selection lot={lots.find((l) => l.id === props.selectedId)} />}
       {props.dimmedId && <Selection lot={lots.find((l) => l.id === props.dimmedId)} color="#f59e0b" />}

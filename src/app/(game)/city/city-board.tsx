@@ -1555,6 +1555,7 @@ export function CityBoard(props: {
               overlay={full ? layerCells : null}
               sim={sim}
               showGrid={!scenic && GRID_MODES.has(mode.kind)}
+              widgetPicture={!full && !props.visit}
             />
             {strokeInfo && (
               <div

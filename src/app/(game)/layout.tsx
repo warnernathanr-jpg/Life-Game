@@ -5,6 +5,7 @@ import { Suspense, cache } from "react";
 import { requireUser } from "@/lib/auth";
 import { formatCoins } from "@/lib/game";
 import { NativeReminders } from "@/components/native-reminders";
+import { PhoneWidgets } from "@/components/phone-widgets";
 import { RewardPrompts } from "@/components/reward-prompts";
 import { isNativeUserAgent } from "@/lib/native-ua";
 import { dailyBonus, DEFAULT_REMINDER_HOUR } from "@/lib/reminders";
@@ -59,6 +60,9 @@ export default function GameLayout({ children }: LayoutProps<"/">) {
       </Suspense>
       <Suspense>
         <PhoneReminders />
+      </Suspense>
+      <Suspense>
+        <Widgets />
       </Suspense>
     </>
   );
@@ -179,6 +183,14 @@ async function PhoneReminders() {
       cityName={unnamed ? null : profile.city_name}
     />
   );
+}
+
+/** iPhone app only: keeps the home screen widgets in step with the account (see src/lib/native-widgets.ts). */
+async function Widgets() {
+  if (!isNativeUserAgent((await headers()).get("user-agent"))) return null;
+  const { supabase, userId } = await requireUser();
+  const [due, { data: progress }] = await Promise.all([tasksDue(), supabase.rpc("my_progress").maybeSingle()]);
+  return <PhoneWidgets userId={userId} version={`${due}/${progress?.balance ?? 0}`} />;
 }
 
 /** Friends link, with a red count of friend requests waiting for you. */

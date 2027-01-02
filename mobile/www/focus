@@ -1,0 +1,1 @@
+Placeholder: a widget can start the app at https://www.lifecity.app/focus, and Capacitor refuses to start unless a local file has the same path.
