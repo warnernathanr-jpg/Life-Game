@@ -45,8 +45,8 @@ export function TopNav({ badges }: { badges?: NavBadges }) {
 }
 
 /**
- * Opens each page at its top. Next.js leaves the scroll alone when the new page already counts as visible, but on phones its
- * heading can be hidden behind the menu. Back / forward (the browser restores the scroll) and #links are left alone.
+ * Opens each page at its top. Next.js leaves the scroll alone when the new page already counts as visible, so a page could open
+ * scrolled down a little. Back / forward (the browser restores the scroll) and #links are left alone.
  */
 function useStartAtTop() {
   const pathname = usePathname();
@@ -66,17 +66,23 @@ function useStartAtTop() {
     wentBack.current = false;
     if (back || location.hash) return;
     window.scrollTo(0, 0);
-    document.querySelector(".app-frame > main")?.scrollTo(0, 0);
+    document.querySelector(".app-scroll")?.scrollTo(0, 0);
   }, [pathname]);
 }
 
-/** Tab bar on phones, right under the header; both stay at the top while the page scrolls (see the game layout). */
+/** Tab bar at the bottom on phones: fixed in a browser, below the scrolling content in the apps (see globals.css). */
 export function PhoneNav({ badges }: { badges?: NavBadges }) {
   const isActive = useActive();
   useStartAtTop();
   return (
-    <nav aria-label="Main" className="border-b border-line bg-surface md:hidden">
-      <ul className="mx-auto grid max-w-lg grid-cols-5 pt-1">
+    <nav
+      aria-label="Main"
+      // after:: a strip of the bar's colour hanging below it. On iPhones the home-screen app's "bottom: 0" can stop short of
+      // the screen edge (the home indicator area), which left a gap of page background under the bar; this fills it.
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-24 after:bg-surface md:hidden"
+      style={{ paddingBottom: "var(--nav-pad)" }}
+    >
+      <ul className="mx-auto grid max-w-lg grid-cols-5">
         {NAV.map((l) => {
           const active = isActive(l.href);
           return (

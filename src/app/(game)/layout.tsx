@@ -20,11 +20,11 @@ import { coinsToCollect } from "@/lib/achievements";
 export default function GameLayout({ children }: LayoutProps<"/">) {
   return (
     <>
-      {/* .app-frame: in the home-screen app on phones this fills the screen and only <main> scrolls, so the menu at the top never
-          moves (see globals.css). Elsewhere it's just a wrapper: the page scrolls and the menu sticks to the top on phones. */}
+      {/* .app-frame: in the home-screen app and the iPhone app this fills the screen and only .app-scroll scrolls, so the tab bar
+          below it never moves (see globals.css). Elsewhere they're just wrappers: the page scrolls and the bar is fixed. */}
       <div className="app-frame flex flex-1 flex-col">
-      <div data-top-bar className="sticky top-0 z-40 shrink-0 md:static">
-      <header className="bg-header text-white" style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}>
+      <div className="app-scroll flex flex-1 flex-col">
+      <header className="shrink-0 bg-header text-white" style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}>
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
           <Link href="/city" className="flex items-center gap-1.5 font-bold">
             <Building2 className="size-5" aria-hidden />
@@ -45,14 +45,15 @@ export default function GameLayout({ children }: LayoutProps<"/">) {
           </div>
         </div>
       </header>
-      <PhoneNav badges={navBadges()} />
-      </div>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-[calc(2rem+env(safe-area-inset-bottom,0px))]">
+      {/* Room at the bottom on phones for the tab bar. */}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-[calc(7rem+var(--nav-pad))] md:pb-8">
         <Suspense>
           <TutorialCard />
         </Suspense>
         {children}
       </main>
+      </div>
+      <PhoneNav badges={navBadges()} />
       </div>
       <InviteRedeemer />
       <Suspense>

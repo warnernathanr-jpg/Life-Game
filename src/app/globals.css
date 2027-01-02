@@ -226,37 +226,66 @@ body {
   overscroll-behavior-y: none;
 }
 
-/* Phones: links to a spot on the page (#add-task) stop below the header and menu that stay at the top. */
-@media (max-width: 767px) {
-  html {
-    scroll-padding-top: calc(7.5rem + env(safe-area-inset-top, 0px));
+/* Room under the phone tab bar for the home indicator. In the home-screen app and the iPhone app the bar sits lower (half the
+   indicator area, which still keeps its labels clear of the indicator line). */
+:root {
+  --nav-pad: env(safe-area-inset-bottom, 0px);
+}
+:root[data-native] {
+  --nav-pad: max(6px, calc(env(safe-area-inset-bottom, 0px) / 2));
+}
+@media (display-mode: standalone) {
+  :root {
+    --nav-pad: max(6px, calc(env(safe-area-inset-bottom, 0px) / 2));
   }
 }
 
-/* Home-screen app on phones: only the content area scrolls; the header and menu are outside it, so scrolling, momentum and
-   the end-of-scroll bounce can't move them. (In a browser the page scrolls normally, so the browser's own bars can hide.) */
+/* Home-screen app on phones: only the content scrolls; the tab bar sits below it, so scrolling, momentum and the end-of-scroll
+   bounce can't move the bar. (In a browser the page scrolls normally, so the browser's own bars can hide.) */
 @media (display-mode: standalone) and (max-width: 767px) {
+  /* Anything the page doesn't cover at the very bottom (the home indicator strip) matches the tab bar. */
+  html {
+    background-color: var(--color-surface);
+  }
   .app-frame {
     position: fixed;
     inset: 0;
   }
-  .app-frame > main {
+  .app-frame > .app-scroll {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+  .app-frame > nav {
+    position: relative;
+    flex-shrink: 0;
+  }
+  .app-scroll > main {
+    padding-bottom: 2rem;
   }
 }
 
 /* The same in the iPhone app (mobile/), which isn't display-mode: standalone. themes.ts sets data-native before first paint. */
 @media (max-width: 767px) {
+  /* Anything the page doesn't cover at the very bottom (the home indicator strip) matches the tab bar. */
+  html[data-native] {
+    background-color: var(--color-surface);
+  }
   [data-native] .app-frame {
     position: fixed;
     inset: 0;
   }
-  [data-native] .app-frame > main {
+  [data-native] .app-frame > .app-scroll {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+  [data-native] .app-frame > nav {
+    position: relative;
+    flex-shrink: 0;
+  }
+  [data-native] .app-scroll > main {
+    padding-bottom: 2rem;
   }
 }
 [data-native] :is(a, button, nav, header) {
