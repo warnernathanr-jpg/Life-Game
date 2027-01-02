@@ -1,9 +1,11 @@
-// Getting started: the six steps of the guided start (public.my_tutorial() reports which are done). Each step is ticked
+// Getting started: the seven steps of the guided start (public.my_tutorial() reports which are done, except naming the city,
+// which is read from the city's name: see tutorialState()). Each step is ticked
 // by what the player has actually done; finishing pays 100 coins (claim_reward('tutorial')).
 
 export type TutorialState = {
   has_task: boolean;
   has_checkoff: boolean;
+  has_name: boolean;
   has_road: boolean;
   has_home: boolean;
   has_resident: boolean;
@@ -14,7 +16,7 @@ export type TutorialState = {
 };
 
 export type TutorialStep = {
-  id: "task" | "check" | "road" | "home" | "color" | "shop";
+  id: "task" | "check" | "name" | "road" | "home" | "color" | "shop";
   title: string;
   /** How to do it. */
   how: string;
@@ -24,6 +26,20 @@ export type TutorialStep = {
   /** A nudge when it's half done (e.g. built, but not beside the road). */
   hint?: (s: TutorialState) => string | null;
 };
+
+/** What a city is called until its player names it (the column's default now, and the one before it). */
+export const DEFAULT_CITY_NAME = "Click Here to Name City";
+const UNNAMED = [DEFAULT_CITY_NAME, "My City"];
+
+/** Has the player given their city a name of its own? */
+export function cityIsNamed(name: string | null | undefined): boolean {
+  return !!name && !UNNAMED.includes(name);
+}
+
+/** my_tutorial() plus the naming step, or null when either couldn't be read. */
+export function tutorialState(row: Omit<TutorialState, "has_name"> | null | undefined, cityName: string | null | undefined): TutorialState | null {
+  return row && cityName ? { ...row, has_name: cityIsNamed(cityName) } : null;
+}
 
 export const TUTORIAL_REWARD = 100; // claim_reward('tutorial')
 
@@ -56,6 +72,14 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     how: "Tap the circle when it's done. Every check-off earns coins to build with.",
     where: "tasks",
     done: (s) => s.has_checkoff,
+  },
+  // After the first check-off, not before it: getting to that first check-off quickly is what brings new players back.
+  {
+    id: "name",
+    title: "Name your city",
+    how: "This is the city your tasks will build. You can change its name any time.",
+    where: "city",
+    done: (s) => s.has_name,
   },
   {
     id: "road",

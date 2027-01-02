@@ -2,12 +2,13 @@
 
 // The Getting started card shown at the top of the app until the guide is finished (and its reward claimed) or skipped.
 // It lists the steps, ticks the ones already done and shows how to do the next one, with a button that goes there.
-// The first two steps happen right here: pick a suggested task (or write your own), then check it off in the card.
+// The first three steps happen right here: pick a suggested task (or write your own), check it off, then name the city.
 import { haptic } from "@/lib/native";
 import { Check, Gift, PartyPopper, Pencil, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { addStarterTask, claimReward, completeTask, hideTutorial } from "@/app/(game)/actions";
+import { NameCityForm } from "@/components/name-city-form";
 import { CoinIcon, ItemIcon } from "@/components/icons";
 import { track, trackOnce } from "@/lib/analytics";
 import { STARTER_TASKS, TUTORIAL_REWARD, TUTORIAL_STEPS, currentStep, type GuideTask, type TutorialState } from "@/lib/tutorial";
@@ -17,6 +18,7 @@ export function GettingStarted({ state, guideTask }: { state: TutorialState; gui
   const [claimed, setClaimed] = useState(false);
   const [earned, setEarned] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [namedHere, setNamedHere] = useState(false); // the coins from the check-off were already announced on that step
   const next = currentStep(state);
   const doneCount = TUTORIAL_STEPS.filter((s) => s.done(state)).length;
   const stepId = next?.id ?? "claim";
@@ -138,13 +140,15 @@ export function GettingStarted({ state, guideTask }: { state: TutorialState; gui
               )}
               {current && !(step.id === "task" || (step.id === "check" && guideTask)) && (
                 <div className="mt-1 pl-8">
-                  {earned !== null && step.id === "road" && (
+                  {earned !== null && (step.id === "name" || (step.id === "road" && !namedHere)) && (
                     <p className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-good" role="status">
-                      <PartyPopper className="size-4" aria-hidden /> +{earned} coins! Now spend them on your city.
+                      <PartyPopper className="size-4" aria-hidden /> +{earned} coins! {step.id === "name" ? "Now it's time for your city." : "Now spend them on your city."}
                     </p>
                   )}
                   <p className="text-sm text-ink/90">{hint ?? step.how}</p>
-                  {step.where === "tasks" ? (
+                  {step.id === "name" ? (
+                    <NameCityForm where="card" onNamed={() => setNamedHere(true)} />
+                  ) : step.where === "tasks" ? (
                     <Link href="/tasks#todo-h" onClick={() => track("tutorial_cta", { step: step.id, action: "go_tasks" })} className="btn-primary mt-2 min-h-10 px-3 py-1 text-sm">
                       Go to my tasks
                     </Link>

@@ -12,7 +12,7 @@ import { dailyBonus, DEFAULT_REMINDER_HOUR } from "@/lib/reminders";
 import { PhoneNav, TopNav } from "./nav";
 import { InviteRedeemer } from "@/components/invite";
 import { GettingStarted } from "@/components/getting-started";
-import { currentStep, tutorialActive, type GuideTask } from "@/lib/tutorial";
+import { cityIsNamed, currentStep, tutorialActive, tutorialState, type GuideTask } from "@/lib/tutorial";
 import { REWARDS } from "@/lib/game";
 import { todoToday } from "@/lib/tasks";
 import { coinsToCollect } from "@/lib/achievements";
@@ -81,8 +81,11 @@ const tasksDue = cache(async () => {
 });
 const myTutorial = cache(async () => {
   const { supabase } = await requireUser();
-  const { data } = await supabase.rpc("my_tutorial").maybeSingle();
-  return data;
+  const [{ data: steps }, { data: profile }] = await Promise.all([
+    supabase.rpc("my_tutorial").maybeSingle(),
+    supabase.from("profiles").select("city_name").maybeSingle(),
+  ]);
+  return tutorialState(steps, profile?.city_name);
 });
 // Badges with coins to collect, split by where they're shown: the City page or the Achievements page (Stats).
 const achievementCoins = cache(async () => {
@@ -154,11 +157,11 @@ async function CoinBadge() {
   );
 }
 
-/** Which one-time rewards are already claimed, for the home screen / notifications popups. */
+/** Which one-time rewards are already claimed, for the reminders popup. */
 async function Rewards() {
   const { supabase } = await requireUser();
   const [{ data }, tutorial] = await Promise.all([supabase.from("user_rewards").select("reward"), myTutorial()]);
-  // A new player's first minutes are for the first task: the home-screen popup waits until they've checked one off.
+  // A new player's first minutes are for the first task: the reminders popup waits until they've checked one off.
   const hold = tutorialActive(tutorial) && !tutorial.has_checkoff;
   return <RewardPrompts claimed={(data ?? []).map((r) => r.reward)} hold={hold} />;
 }
@@ -174,14 +177,13 @@ async function PhoneReminders() {
   if (!profile) return null;
   const doneToday = bonus?.paid_today ?? false;
   const daysPlayed = Number(bonus?.day_number ?? 1) - (doneToday ? 0 : 1);
-  const unnamed = profile.city_name === "Click Here to Name City" || profile.city_name === "My City";
   return (
     <NativeReminders
       on={profile.reminders_on ?? true}
       hour={profile.reminder_hour ?? DEFAULT_REMINDER_HOUR}
       doneToday={doneToday}
       nextBonus={dailyBonus(daysPlayed)}
-      cityName={unnamed ? null : profile.city_name}
+      cityName={cityIsNamed(profile.city_name) ? profile.city_name : null}
     />
   );
 }

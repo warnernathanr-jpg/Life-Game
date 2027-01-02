@@ -1474,7 +1474,7 @@ export function CityBoard(props: {
     <div className="space-y-4">
       {confirmDialog}
       <div className="-mb-1">
-        <CityName name={props.cityName} />
+        <CityName key={props.cityName} name={props.cityName} />
         <p
           aria-live="polite"
           className={`text-sm empty:hidden ${message?.tone === "bad" ? "text-bad" : "text-good"}`}
@@ -1712,7 +1712,7 @@ export function CityBoard(props: {
                     ) : (
                       <div className="min-w-0 text-sm leading-tight font-bold">
                         <div className="min-w-0 break-words">
-                          <CityName name={props.cityName} compact />
+                          <CityName key={props.cityName} name={props.cityName} compact />
                         </div>
                         <div className="text-xs text-coin">
                           <CoinIcon className="size-3" /> {formatCoins(balance)}
