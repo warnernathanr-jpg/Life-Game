@@ -7,6 +7,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { useAmbient } from "./pace";
 import type { Tile } from "@/lib/roads";
 import { roadPath, type Place } from "@/lib/sim";
 import { clearAhead } from "./buses";
@@ -36,6 +37,7 @@ const CHECK = mat("#111827");
 
 export function Taxis({ places, roads, paused }: { places: Place[]; roads: Set<string>; paused: boolean }) {
   const { invalidate } = useThree();
+  const ambient = useAmbient();
   const depots = useMemo(() => places.filter((p) => p.typeId === "gas_station" && p.entrance).slice(0, MAX_TAXIS), [places]);
   const fares = useMemo(() => places.filter((p) => p.entrance && p.typeId !== "gas_station"), [places]);
   const taxis = useRef<Taxi[]>([]);
@@ -92,7 +94,7 @@ export function Taxis({ places, roads, paused }: { places: Place[]; roads: Set<s
       g.rotation.y = p.heading;
       busPositions.set(ID0 + i, { x: p.x, z: p.z, hx: Math.sin(p.heading), hz: Math.cos(p.heading) });
     });
-    if (!paused) invalidate();
+    if (!paused) ambient();
   });
 
   return (

@@ -2,17 +2,18 @@
 
 // Running water for the Fountain Plaza (model in models-catalog.tsx): droplets arc from the spout into the top bowl, and
 // water spills from the bowl's rim down into the pool. One instanced mesh; it moves whenever the city is animating.
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
+import { useAmbient } from "./pace";
 
 const JET = 48;
 const FALL = 36;
 const GEO = new THREE.SphereGeometry(1, 6, 4);
 const MAT = new THREE.MeshStandardMaterial({ color: "#e0f2fe", emissive: "#7dd3fc", emissiveIntensity: 0.45, transparent: true, opacity: 0.9, roughness: 0.2 });
 
-export function FountainWater({ moving }: { moving: () => boolean }) {
-  const { invalidate } = useThree();
+export function FountainWater() {
+  const ambient = useAmbient();
   const ref = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const time = useRef(0);
@@ -46,7 +47,7 @@ export function FountainWater({ moving }: { moving: () => boolean }) {
       mesh.setMatrixAt(i, dummy.matrix);
     }
     mesh.instanceMatrix.needsUpdate = true;
-    if (moving()) invalidate(); // keep the water running
+    ambient(); // keep the water running
   });
 
   return <instancedMesh ref={ref} args={[GEO, MAT, JET + FALL]} frustumCulled={false} />;

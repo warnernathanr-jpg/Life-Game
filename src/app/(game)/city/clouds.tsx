@@ -1,9 +1,10 @@
 "use client";
 
 // Soft low-poly clouds in the distant sky around the world, slowly circling it. Seeded, so they start in the same places every visit. They move whenever the city is animating.
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
+import { useAmbient } from "./pace";
 
 const PUFF = new THREE.IcosahedronGeometry(1, 1);
 const CLOUD_MAT = new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#e2e8f0", emissiveIntensity: 0.35, roughness: 1, flatShading: true, transparent: true, opacity: 0.92 });
@@ -27,8 +28,8 @@ function rng(seed: number) {
 }
 
 /** Clouds in the distant sky, in a ring around the world (`from`..`to` is its extent), slowly circling. */
-export function Clouds({ from, to, moving }: { from: number; to: number; moving: () => boolean }) {
-  const { invalidate } = useThree();
+export function Clouds({ from, to }: { from: number; to: number }) {
+  const ambient = useAmbient();
   const half = (to - from) / 2;
   const centre = from + half;
   const clouds = useMemo(() => {
@@ -65,7 +66,7 @@ export function Clouds({ from, to, moving }: { from: number; to: number; moving:
       const wz = -c.x * sin + c.z * cos;
       g.visible = (wx * cx + wz * cz) / (Math.hypot(wx, wz) * len) < -0.15;
     });
-    if (moving()) invalidate();
+    ambient();
   });
 
   return (

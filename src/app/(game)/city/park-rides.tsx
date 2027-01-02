@@ -3,11 +3,12 @@
 // The amusement park's moving rides (the rest of the park is in models-catalog.tsx): the Ferris wheel turns slowly with its
 // cabins hanging upright, and every so often the coaster train leaves the station, runs the whole track (slower up the hills,
 // faster down) and parks again. Both stop when the city is paused.
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { B } from "./models";
 import { coasterCurve } from "./models-catalog";
+import { isMoving, useAmbient } from "./pace";
 
 const SPIN = 0.22; // radians a second
 const CABINS = 10;
@@ -18,8 +19,8 @@ const RIDE_TIME = 9; // seconds a run takes
 const CARS = [0, 0.035, 0.07]; // spacing along the track
 const STATION = 0.04; // where the train waits
 
-export function ParkRides({ moving, colors, seed }: { moving: () => boolean; colors: string[]; seed: number }) {
-  const { invalidate } = useThree();
+export function ParkRides({ colors, seed }: { colors: string[]; seed: number }) {
+  const ambient = useAmbient();
   const wheel = useRef<THREE.Group>(null);
   const cabins = useRef<(THREE.Group | null)[]>([]);
   const cars = useRef<(THREE.Group | null)[]>([]);
@@ -27,7 +28,7 @@ export function ParkRides({ moving, colors, seed }: { moving: () => boolean; col
   const curve = useMemo(() => coasterCurve(), []);
 
   useFrame((_, delta) => {
-    const go = moving();
+    const go = isMoving();
     if (go) time.current += Math.min(delta, 0.1);
     const t = time.current;
     // Ferris wheel.
@@ -46,7 +47,7 @@ export function ParkRides({ moving, colors, seed }: { moving: () => boolean; col
       car.position.set(at.x, at.y + 0.05, at.z);
       car.rotation.set(-Math.asin(Math.max(-1, Math.min(1, ahead.y))), Math.atan2(ahead.x, ahead.z), 0, "YXZ");
     });
-    if (go) invalidate();
+    ambient();
   });
 
   return (

@@ -6,6 +6,7 @@
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { useAmbient } from "./pace";
 import { key, type Tile } from "@/lib/roads";
 import {
   SIM_MINUTES_PER_SECOND,
@@ -152,6 +153,7 @@ export function pointAt(path: Tile[], u: number, side: number) {
 
 export function Traffic({ sim, roads, controls, transit = 0 }: { sim: SimProps; roads: Set<string>; controls?: Map<string, RoadControlKind>; transit?: number }) {
   const { invalidate, camera, gl } = useThree();
+  const ambient = useAmbient();
   const places = useMemo(() => new Map(sim.places.map((p) => [p.id, p])), [sim.places]);
   const states = useRef(new Map<string, State>());
   const random = useRef(rng(0x51ab));
@@ -479,7 +481,7 @@ export function Traffic({ sim, roads, controls, transit = 0 }: { sim: SimProps; 
       lastClock.current = tick;
       sim.onClock(t);
     }
-    if (!sim.paused && sim.citizens.length > 0 && t !== t0) invalidate();
+    if (!sim.paused && sim.citizens.length > 0 && t !== t0) ambient();
   });
 
   // Unpausing (or the first citizens moving in) starts the animation loop again.

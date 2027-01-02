@@ -9,6 +9,7 @@
 // Close up nothing changes. The work only happens when an area changes state, not every frame: each mesh's instances are
 // sorted by area and size class, so filling a mesh is a few block copies.
 import * as THREE from "three";
+import { isCoarse } from "./pace";
 
 /** /dev-render?lod=off draws everything, for before/after comparisons. */
 const LOD_OFF =
@@ -23,6 +24,8 @@ const SMALL = 0.25;
 const DROP_PX = 2.5;
 /** Trees switch to the simple shape below this many pixels across. */
 const SIMPLE_TREE_PX = 14;
+/** The same on phones and tablets: their pixels are smaller, so the change shows later. */
+const SIMPLE_TREE_PX_TOUCH = 20;
 /** Typical tree crown width, for the switch distance. */
 const CROWN = 0.6;
 /** Areas keep more detail until they are this much further than the switch distance (no flicker at the edge). */
@@ -156,7 +159,7 @@ export class LodInstances {
     const k = persp.isPerspectiveCamera ? heightPx / (2 * Math.tan(THREE.MathUtils.degToRad(persp.fov / 2))) : Infinity;
     const dTiny = (TINY * k) / DROP_PX;
     const dSmall = (SMALL * k) / DROP_PX;
-    const dTree = (CROWN * k) / SIMPLE_TREE_PX;
+    const dTree = (CROWN * k) / (isCoarse() ? SIMPLE_TREE_PX_TOUCH : SIMPLE_TREE_PX);
     // Shadows: an area just off screen can still throw a shadow into view, so its reach is stretched away from the sun.
     let sx = 0;
     let sz = 0;
