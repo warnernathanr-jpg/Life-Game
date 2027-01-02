@@ -43,7 +43,7 @@ dl>div:first-child{padding-top:6px}
 dt{color:#4a6172}dd{font-weight:650}
 .mid{align-items:center}.two svg{width:100%;height:auto}
 .laundry{background:#c4ece5}.laundry dl{margin-top:26px}.laundry dl>div{border-color:#8fcfc4}.laundry dt{color:#0f5450}.laundry dd{font-weight:500}
-.rent{background:#f3e6cc}
+.rent{background:#f3e6cc}.rent .small{color:#4d4637}
 .contact{background:var(--grass);color:#fff}
 .mail{display:inline-block;margin-top:26px;font-size:clamp(19px,3.600vw,40px);font-weight:700;letter-spacing:-.02em;color:var(--corn);overflow-wrap:anywhere}
 footer{background:var(--grass);color:#d5e3d1;font-size:15px;border-top:1px solid #47703f}
