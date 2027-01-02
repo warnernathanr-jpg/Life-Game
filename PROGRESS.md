@@ -1328,6 +1328,11 @@ _Last updated: 2027-01-02_
 - Migration `20270102000000_widgets.sql` (applied live 2027-01-02). 19 pgTAP tests (`widgets.test.sql`), 3 unit tests (`widget.test.ts`),
   and `WidgetTests` in the iPhone app workflow.
 
+### 97. Menu back at the bottom on phones (2027-01-02)
+- At the owner's request the phone tab bar is at the bottom again (undoes 90), now also in the iPhone app. In a browser it's fixed and
+  the page scrolls; in the home-screen app and the iPhone app the bar sits below the scrolling area (`.app-frame` > `.app-scroll` +
+  nav in `globals.css`), padded by half the home-indicator area (`--nav-pad`). In both apps confirmations now cover the bar.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
