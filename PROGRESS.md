@@ -1328,6 +1328,21 @@ _Last updated: 2027-01-02_
 - Migration `20270102000000_widgets.sql` (applied live 2027-01-02). 19 pgTAP tests (`widgets.test.sql`), 3 unit tests (`widget.test.ts`),
   and `WidgetTests` in the iPhone app workflow.
 
+### 96. Cooler, smoother phones (2027-01-02)
+- **Idle rate** (`city/pace.tsx`, `src/lib/pace.ts`): on phones and tablets everything that moves by itself (cars, buses, water, clouds,
+  rides) draws 30 times a second instead of 60; while a finger moves the map it's the full rate. Anything new that animates by itself
+  must ask for frames with `useAmbient()`, not `invalidate()`. Computers unchanged.
+- **Nothing is drawn while the map is out of sight.** Cars, buses, taxis and emergencies used to keep the City page's map drawing at 60
+  a second after scrolling past it. On phones it also stands still behind the City Stats panel in full screen.
+- **Steps**: if a phone can't keep up (under about 36 fps while dragging, or missing the idle rate), resolution drops to 80%, then 67%
+  with 20 idle frames a second, and back up after 30 s of keeping up (longer after each false start). Auto then drops the effects, for that
+  visit only. The slow-phone result Auto remembers from its start-up test now expires after 7 days. An explicit High never steps down.
+- **Fix**: Standard's 1x resolution on phones was lost whenever the map re-rendered (the canvas puts its `dpr` prop back), so
+  it really drew at 1.5x, over twice the pixels. The prop now carries the right value (`useCityDpr()`).
+- **High on phones**: kept shadows like Standard's (moving things cast none); hill trees go through `LodInstances`; trees switch to their
+  simple shape a little sooner. No trees removed. New player's 8x8 city: 359k → 192k triangles, before the saved shadow pass.
+- 5 unit tests (`pace.test.ts`). Measured in headless Chrome with phone emulation, not on a real phone.
+
 ### 97. Menu back at the bottom on phones (2027-01-02)
 - At the owner's request the phone tab bar is at the bottom again (undoes 90), now also in the iPhone app. In a browser it's fixed and
   the page scrolls; in the home-screen app and the iPhone app the bar sits below the scrolling area (`.app-frame` > `.app-scroll` +

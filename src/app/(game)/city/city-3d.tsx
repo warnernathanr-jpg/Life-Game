@@ -23,6 +23,7 @@ import { ParkRides } from "./park-rides";
 import { palFor } from "./models-catalog";
 import { DayNight, GRID_MAT, StreetLights, useSun, WATER_LIGHT } from "./day-night";
 import { RoadControls } from "./road-controls";
+import { isCoarse, markDrag, MotionGate, useAmbient, useCityDpr } from "./pace";
 import { CityGraphics, grassTexture, useLodUpdates } from "./graphics";
 import { LodInstances } from "./lod";
 import { WidgetPicture } from "./widget-picture";
@@ -74,77 +75,33 @@ export type City3DProps = {
   sim?: SimProps;
   /** Tile grid lines (off in scenic view). */
   showGrid?: boolean;
+  /** A panel covers most of the map on phones: the city stands still behind it. */
+  covered?: boolean;
   /** Stop signs and traffic lights by tile key. */
   controls?: Map<string, RoadControlKind>;
 };
 
 export type City3DHandle = { zoom: (factor: number) => void; rotate: (radians: number) => void; reset: () => void };
 
-/** The 3D city. Client-only (loaded with next/dynamic, ssr: false). */
-/** Phones and tablets (touch is the main pointer). */
-const isCoarse = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
-
-/**
- * Animations (cars, water) only keep the map redrawing while it's on screen and the page isn't being scrolled,
- * so a phone's scrolling never competes with the 3D view.
- */
-const motion = { on: true };
 const GROUND_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-const isMoving = () => motion.on;
 
 /** True while a building preview is being dragged (the map must not pan meanwhile). */
 const gesture = { ghostDrag: false };
 
-function MotionGate() {
-  const { gl, invalidate } = useThree();
-  useLayoutEffect(() => {
-    let visible = true;
-    let scrolling = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const update = () => {
-      const was = motion.on;
-      motion.on = visible && !scrolling && document.visibilityState === "visible";
-      if (motion.on && !was) invalidate();
-    };
-    const io = new IntersectionObserver(([e]) => {
-      visible = e.isIntersecting;
-      update();
-    });
-    io.observe(gl.domElement);
-    const onScroll = () => {
-      scrolling = true;
-      update();
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        scrolling = false;
-        update();
-      }, 250);
-    };
-    window.addEventListener("scroll", onScroll, { passive: true, capture: true }); // capture: also scrolling inside the app frame
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      io.disconnect();
-      clearTimeout(timer);
-      window.removeEventListener("scroll", onScroll, { capture: true });
-      document.removeEventListener("visibilitychange", update);
-      motion.on = true;
-    };
-  }, [gl, invalidate]);
-  return null;
-}
-
+/** The 3D city. Client-only (loaded with next/dynamic, ssr: false). */
 const City3D = forwardRef<City3DHandle, City3DProps>(function City3D(props, ref) {
   const [coarse] = useState(isCoarse);
+  const dpr = useCityDpr(coarse);
   return (
     <Canvas
       shadows
       frameloop="demand"
-      dpr={coarse ? [1, 1.5] : [1, 2]}
+      dpr={dpr}
       camera={{ fov: 40, near: 0.1, far: 500 }}
       gl={{ antialias: true }}
       aria-label="3D city map"
     >
-      <MotionGate />
+      <MotionGate covered={coarse && !!props.covered} />
       <Scene {...props} handleRef={ref} />
     </Canvas>
   );
@@ -386,7 +343,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         </group>
         {props.overlay && <LayerOverlay cells={props.overlay} byTile={byTile} />}
         <Wilds size={size} occupied={byTile} rounds={roundEnds} />
-        <Clouds from={-worldOffset(size)} to={size + worldOffset(size)} moving={isMoving} />
+        <Clouds from={-worldOffset(size)} to={size + worldOffset(size)} />
         <group name="buildings">
         {buildings.map((b) => (
           <group key={b.id} position={[b.x + b.w / 2, 0, b.y + b.h / 2]} userData={{ lotId: b.id, w: b.w, h: b.h }}>
@@ -401,11 +358,11 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
                   {/* Moving parts stay out of the batched building meshes (graphics.tsx). */}
                   <group userData={{ noBatch: true }}>
                   {b.type_id === "zoo" && <ZooAnimals seed={colorSeed(b.id)} />}
-                  {b.type_id === "fountain" && <FountainWater moving={isMoving} />}
+                  {b.type_id === "fountain" && <FountainWater />}
                   {b.type_id === "amusement_park" &&
                     (() => {
                       const pal = palFor(b.color_seed ?? colorSeed(b.id));
-                      return <ParkRides moving={isMoving} seed={colorSeed(b.id)} colors={[pal.accent, pal.awning, pal.roof, "#facc15"]} />;
+                      return <ParkRides seed={colorSeed(b.id)} colors={[pal.accent, pal.awning, pal.roof, "#facc15"]} />;
                     })()}
                   {b.type_id === "airport" && <Airplanes seed={colorSeed(b.id)} accent={palFor(b.color_seed ?? colorSeed(b.id)).accent} />}
                   </group>
@@ -421,7 +378,7 @@ function Scene(props: City3DProps & { handleRef: React.ForwardedRef<City3DHandle
         ))}
         </group>
       </group>
-      <CityGraphics size={size} version={lots} sun={sun} moving={isMoving} />
+      <CityGraphics size={size} version={lots} sun={sun} />
       {props.widgetPicture && <WidgetPicture version={lots} />}
 
       {props.selectedId && <Selection lot={lots.find((l) => l.id === props.selectedId)} />}
@@ -529,6 +486,7 @@ function CameraRig({
       camera.position.add(clamped.clone().sub(t));
       t.copy(clamped);
       c.update();
+      markDrag();
       invalidate();
     };
     const onStart = (e: TouchEvent) => {
@@ -1264,7 +1222,7 @@ function bankGeometry(tiles: Lot[], rounds: RoundEnd[], roads: Set<string>, size
 }
 
 function Water({ tiles, roads, rounds = [], size }: { tiles: Lot[]; roads: Set<string>; rounds?: RoundEnd[]; size: number }) {
-  const { invalidate } = useThree();
+  const ambient = useAmbient();
   const geometry = useMemo(() => waterGeometry(tiles, rounds), [tiles, rounds]);
   useLayoutEffect(() => () => geometry.dispose(), [geometry]);
   const bank = useMemo(() => {
@@ -1351,7 +1309,7 @@ function Water({ tiles, roads, rounds = [], size }: { tiles: Lot[]; roads: Set<s
   useFrame((_, delta) => {
     if (tiles.length === 0 && rounds.length === 0) return;
     waterTime.value += Math.min(delta, 0.05);
-    if (motion.on) invalidate(); // keep the water moving
+    ambient(); // keep the water moving
   });
 
   if (tiles.length === 0 && rounds.length === 0) return null;

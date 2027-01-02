@@ -5,9 +5,10 @@
 // along the roads with its lights flashing; once it arrives the fire goes out or the burglar is caught, and the vehicle
 // drives back. With no station (or no road to it) the event fades on its own. It's only for show: nothing is damaged
 // and nothing costs coins.
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
+import { isMoving, useAmbient } from "./pace";
 import type { Tile } from "@/lib/roads";
 import { roadPath, type Place } from "@/lib/sim";
 import { BOX, MODEL_HEIGHT, mat } from "./models";
@@ -127,7 +128,7 @@ export function Emergencies({
   paused: boolean;
   onNews?: (text: string | null) => void;
 }) {
-  const { invalidate } = useThree();
+  const ambient = useAmbient();
   const incidents = useRef<Partial<Record<Kind, Incident>>>({});
   const countdown = useRef(between(FIRST_EVENT));
   const clock = useRef(0);
@@ -146,11 +147,11 @@ export function Emergencies({
   const police = useRef<THREE.Group>(null);
   const lights = useRef<{ a: THREE.Mesh | null; b: THREE.Mesh | null }[]>([]);
 
-  // Events are scheduled in real seconds (paused cities and hidden tabs don't count down).
+  // Events are scheduled in real seconds (paused cities and maps out of sight don't count down).
   useEffect(() => {
     const id = window.setInterval(() => {
       const { places, roads, paused, onNews } = latest.current;
-      if (paused || document.hidden) return;
+      if (paused || !isMoving()) return;
       countdown.current -= 1;
       if (countdown.current > 0) return;
       countdown.current = between(NEXT_EVENT);
@@ -163,10 +164,10 @@ export function Emergencies({
       const path = routeFor(places, roads, kind, place);
       incidents.current[kind] = { kind, place, path, phase: path ? "en_route" : "waiting", u: START_U, timer: NO_HELP };
       onNews?.((path ? NEWS[kind].start : NEWS[kind].noHelp)(place.name));
-      invalidate();
+      ambient();
     }, 1000);
     return () => window.clearInterval(id);
-  }, [invalidate]);
+  }, [ambient]);
 
   // Development only: start an event now (lets browser tests see one without waiting).
   useEffect(() => {
@@ -301,7 +302,7 @@ export function Emergencies({
       l.b.visible = !!lit && !flash;
     }
 
-    if (!paused && (incidents.current.fire || incidents.current.crime)) invalidate();
+    if (!paused && (incidents.current.fire || incidents.current.crime)) ambient();
   });
 
   const lightBar = (i: number, a: THREE.Material, b: THREE.Material, y: number, z: number) => (

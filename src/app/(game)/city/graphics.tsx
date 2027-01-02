@@ -15,6 +15,7 @@ import * as THREE from "three";
 import { setSkyReflection } from "./building-looks";
 import { FAR_SHAPE } from "./foliage";
 import { findSun, LodInstances } from "./lod";
+import { isCoarse, isMoving, PaceWatch, setFullRate } from "./pace";
 import type { Sun } from "./day-night";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GFX_MIN_FPS, gfxHigh, gfxSetting, rememberSlowDevice, setLiveGfxHigh } from "@/lib/graphics";
@@ -192,7 +193,12 @@ function Post({ night }: { night: number }) {
  * Auto mode: while the city animates (cars, rides), measure the frame rate over a couple of seconds once the scene has
  * settled. Too slow → the effects go off and the device is remembered as "standard".
  */
-function SpeedCheck({ onSlow, moving }: { onSlow: () => void; moving: () => boolean }) {
+function SpeedCheck({ onSlow }: { onSlow: () => void }) {
+  // Phones normally draw the moving city at a lower rate; measuring needs the full one.
+  useEffect(() => {
+    setFullRate(true);
+    return () => setFullRate(false);
+  }, []);
   const s = useRef({ t0: 0, frames: 0, last: 0, done: false, start: 0, first: 0, slow: 0, wasMoving: false });
   useFrame(() => {
     const st = s.current;
@@ -200,14 +206,15 @@ function SpeedCheck({ onSlow, moving }: { onSlow: () => void; moving: () => bool
     const now = performance.now();
     st.first ||= now;
     const gap = now - st.last;
-    const steady = st.wasMoving && moving();
-    st.wasMoving = moving();
+    const steady = st.wasMoving && isMoving();
+    st.wasMoving = isMoving();
     // Only count runs of back-to-back frames (the city renders on demand, so a long gap means nothing changed)...
     if (gap > 1000) {
       // ...unless the city was animating all along: then the gap was one very slow frame (a struggling phone). Three
       // of those after the first few seconds (shader compiles) are enough.
       if (steady && now - st.first > 4000 && ++st.slow >= 3) {
         st.done = true;
+        setFullRate(false);
         onSlow();
         return;
       }
@@ -224,6 +231,7 @@ function SpeedCheck({ onSlow, moving }: { onSlow: () => void; moving: () => bool
     const elapsed = now - st.t0;
     if (elapsed > 2500) {
       st.done = true;
+      setFullRate(false);
       if ((st.frames * 1000) / elapsed < GFX_MIN_FPS) onSlow();
     }
   });
@@ -377,7 +385,7 @@ export function useLodUpdates(get: () => LodInstances | null | undefined) {
 }
 
 /**
- * Standard quality: the city's shadows are drawn once and kept until something is built, moved or removed, instead of
+ * Standard quality, and every phone: the city's shadows are drawn once and kept until something is built, moved or removed, instead of
  * every frame (on a big city that's about as much work as drawing the city itself). Moving things (cars, buses, rides,
  * markers) don't cast shadows here, so none get frozen on the road.
  */
@@ -413,10 +421,10 @@ function stripMovingShadows(o: THREE.Object3D, moving: boolean) {
   for (const c of o.children) stripMovingShadows(c, next);
 }
 
-export function CityGraphics({ size, version, sun, moving }: { size: number; version: unknown; sun: Sun; moving: () => boolean }) {
+export function CityGraphics({ size, version, sun }: { size: number; version: unknown; sun: Sun }) {
   const [high, setHigh] = useState<boolean | null>(null);
   const [auto, setAuto] = useState(false);
-  const setDpr = useThree((s) => s.setDpr);
+  const [coarse] = useState(isCoarse);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setHigh(gfxHigh());
@@ -424,19 +432,21 @@ export function CityGraphics({ size, version, sun, moving }: { size: number; ver
   }, []);
   useEffect(() => {
     if (high === null) return;
-    setLiveGfxHigh(high);
-    // Standard on a phone: one pixel per screen point (about half the pixels of the usual 1.5x).
-    if (!high && window.matchMedia("(pointer: coarse)").matches) setDpr(1);
-  }, [high, setDpr]);
+    setLiveGfxHigh(high); // also sets the resolution (useCityDpr)
+  }, [high]);
   return (
     <>
       {high !== null && <Atmosphere size={size} post={high} sun={sun} />}
       <Batcher version={version} />
-      {high === false && <StaticShadows version={version} />}
+      {(high === false || coarse) && <StaticShadows version={version} />}
       {high && <Post night={sun.night} />}
+      {coarse && high !== null && (
+        // On its way down the steps the effects are the last thing to go, and only for this visit: a phone that got hot isn't
+        // a slow phone.
+        <PaceWatch key={String(high)} adapt={auto || !high} onOut={() => high && setHigh(false)} />
+      )}
       {high && auto && (
         <SpeedCheck
-          moving={moving}
           onSlow={() => {
             rememberSlowDevice();
             setHigh(false);

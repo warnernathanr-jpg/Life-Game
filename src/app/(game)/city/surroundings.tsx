@@ -3,12 +3,13 @@
 // The land around the world (at least 50 wide), so the city sits in rolling wooded hills that fade into the haze instead of floating
 // as a square: one height-field mesh (vertex colors over the lawn's grass texture) plus instanced trees on the near
 // slopes. /dev-render?land=none hides it, for before/after shots.
-import { useMemo, useSyncExternalStore } from "react";
+import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { liveGfxHigh, subscribeGfx } from "@/lib/graphics";
 import * as THREE from "three";
 import { worldSize } from "@/lib/game";
-import { FIR, FIR_GREENS, LEAF_CROWN, LEAF_GREENS, TRUNK } from "./foliage";
-import { grassTexture } from "./graphics";
+import { FAR_SHAPE, FIR, FIR_GREENS, LEAF_CROWN, LEAF_GREENS, TRUNK } from "./foliage";
+import { grassTexture, useLodUpdates } from "./graphics";
+import { LodInstances, type LodPart } from "./lod";
 import { leafMat, mat } from "./models";
 import { withGrassVariation } from "./grass";
 
@@ -112,26 +113,29 @@ function terrainMaterial() {
   return withGrassVariation(m);
 }
 
-/** One instanced mesh per tree part (fir tiers, broadleaf crowns, trunks), with a green per tree. */
-function treeMeshes(trees: Tree[]) {
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
-  const make = (list: Tree[], geo: THREE.BufferGeometry, material: THREE.Material, y: number, sx: number, sy: number, tint: boolean) => {
-    const mesh = new THREE.InstancedMesh(geo, material, Math.max(1, list.length));
-    list.forEach((t, i) => {
-      q.setFromAxisAngle(up, t.x * 3.7);
-      mesh.setMatrixAt(i, m.compose(new THREE.Vector3(t.x, t.y + y * t.s, t.z), q, new THREE.Vector3(sx * t.s, sy * t.s, sx * t.s)));
-      if (tint) mesh.setColorAt(i, c.set(t.c));
-    });
-    mesh.count = list.length;
-    mesh.raycast = () => null;
-    return mesh;
-  };
+/** The trees' parts (fir tiers, broadleaf crowns, trunks), with a green per tree. Off-screen ones are skipped and far ones simplified (lod.ts). */
+function treeParts(trees: Tree[]): LodPart[] {
+  const up = new THREE.Vector3(0, 1, 0);
+  const at = (list: Tree[], y: number, sx: number, sy: number) =>
+    list.map((t) =>
+      new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.y + y * t.s, t.z), new THREE.Quaternion().setFromAxisAngle(up, t.x * 3.7), new THREE.Vector3(sx * t.s, sy * t.s, sx * t.s)),
+    );
+  const colors = (list: Tree[]) => list.map((t) => new THREE.Color(t.c));
+  const firs = trees.filter((t) => t.fir);
+  const leafy = trees.filter((t) => !t.fir);
   const leaves = leafMat("#ffffff");
   return [
-    make(trees.filter((t) => t.fir), FIR, leaves, 0.42, 0.34, 0.6, true),
-    make(trees.filter((t) => !t.fir), LEAF_CROWN, leaves, 0.34, 0.42, 0.36, true),
-    make(trees, TRUNK, mat("#5b4330"), 0.13, 0.08, 0.26, false),
+    { geo: FIR, mat: leaves, mats: at(firs, 0.42, 0.34, 0.6), colors: colors(firs), receive: false, far: FAR_SHAPE.get(FIR) },
+    { geo: LEAF_CROWN, mat: leaves, mats: at(leafy, 0.34, 0.42, 0.36), colors: colors(leafy), receive: false, far: FAR_SHAPE.get(LEAF_CROWN) },
+    { geo: TRUNK, mat: mat("#5b4330"), mats: at(trees, 0.13, 0.08, 0.26), receive: false },
   ];
+}
+
+function HillTrees({ trees }: { trees: Tree[] }) {
+  const lod = useMemo(() => new LodInstances(treeParts(trees)), [trees]);
+  useLayoutEffect(() => () => lod.dispose(), [lod]);
+  useLodUpdates(() => lod);
+  return <primitive object={lod.group} />;
 }
 
 export function Surroundings({ size }: { size: number }) {
@@ -140,15 +144,15 @@ export function Surroundings({ size }: { size: number }) {
   const scene = useMemo(() => {
     if (!SHOW) return null;
     const { geometry, trees } = build(cx, cz, world);
-    return { geometry, material: terrainMaterial(), trees: treeMeshes(trees) };
+    return { geometry, material: terrainMaterial(), trees };
   }, [cx, cz, world]);
-  // Standard quality (older phones) leaves out the ~1,000 trees on the slopes: about 160k triangles a frame.
+  // Standard quality (older phones) leaves out the ~1,000 trees on the slopes.
   const high = useSyncExternalStore(subscribeGfx, liveGfxHigh, () => true);
   if (!scene) return null;
   return (
     <group userData={{ noBatch: true }}>
       <mesh geometry={scene.geometry} material={scene.material} receiveShadow raycast={() => null} />
-      {high && scene.trees.map((m, i) => <primitive key={i} object={m} />)}
+      {high && <HillTrees trees={scene.trees} />}
     </group>
   );
 }

@@ -6,6 +6,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { isMoving, useAmbient } from "./pace";
 import { key, type Tile } from "@/lib/roads";
 import { roadPath, type Place } from "@/lib/sim";
 import { BOX, mat } from "./models";
@@ -119,6 +120,7 @@ const ROOF = mat("#fde047");
 
 export function Buses({ places, roads, paused }: { places: Place[]; roads: Set<string>; paused: boolean }) {
   const { invalidate } = useThree();
+  const ambient = useAmbient();
   const legs = useMemo(() => busRoute(places, roads), [places, roads]);
   const home = useMemo(() => {
     const st = places.filter((p) => p.typeId === "bus_station" && p.entrance);
@@ -141,16 +143,16 @@ export function Buses({ places, roads, paused }: { places: Place[]; roads: Set<s
     if (!home) return;
     const id = window.setInterval(() => {
       const t = tour.current;
-      if (t.legs.length || pausedRef.current || document.hidden) return;
+      if (t.legs.length || pausedRef.current || !isMoving()) return;
       t.wait -= 1;
       if (t.wait > 0) return;
       t.legs = busTour(roads, home);
       t.u = START_U;
       if (!t.legs.length) t.wait = 25 + Math.random() * 25;
-      invalidate();
+      ambient();
     }, 1000);
     return () => window.clearInterval(id);
-  }, [home, roads, invalidate]);
+  }, [home, roads, ambient]);
 
   // A new loop: spread the buses out along it.
   useLayoutEffect(() => {
@@ -198,7 +200,7 @@ export function Buses({ places, roads, paused }: { places: Place[]; roads: Set<s
         return show(0, null, 0);
       }
       show(0, leg, t.u);
-      if (!paused) invalidate();
+      if (!paused) ambient();
       return;
     }
     if (!legs.length) return;
@@ -221,7 +223,7 @@ export function Buses({ places, roads, paused }: { places: Place[]; roads: Set<s
       }
       show(i, leg, b.u);
     });
-    if (!paused) invalidate();
+    if (!paused) ambient();
   });
 
   return (

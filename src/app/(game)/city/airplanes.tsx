@@ -3,10 +3,11 @@
 // A jet taking off from an airport every so often: it waits at the start of the runway, rolls down it speeding up, lifts
 // off, climbs away over the city and disappears, then the next one lines up. Drawn in the airport's own frame (the runway
 // runs along x at the back of the lot, see the airport model in models-catalog.tsx).
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import * as THREE from "three";
 import { B } from "./models";
+import { useAmbient } from "./pace";
 
 /** Seconds between take-offs (each airport is offset a little so two don't go at once). */
 const CYCLE = 25;
@@ -15,7 +16,7 @@ const START_X = -1.75;
 
 export function Airplanes({ seed, accent }: { seed: number; accent: string }) {
   const plane = useRef<THREE.Group>(null);
-  const { invalidate } = useThree();
+  const ambient = useAmbient();
   const wake = useRef<ReturnType<typeof setTimeout> | null>(null);
   const offset = (seed % 1000) / 1000 * CYCLE;
 
@@ -34,12 +35,12 @@ export function Airplanes({ seed, accent }: { seed: number; accent: string }) {
       const yAhead = ahead > 0.1 ? 0.03 + 0.22 * Math.pow(ahead - 0.1, 1.25) : 0.03;
       g.position.set(x, y, RUNWAY_Z);
       g.rotation.z = Math.atan2(yAhead - y, Math.max(0.0001, ahead - x)); // nose up as it climbs
-      invalidate(); // keep animating while it's in the air
+      ambient(); // keep animating while it's in the air
     } else if (!wake.current) {
       // Nothing to draw until the next take-off: wake the renderer up then.
       wake.current = setTimeout(() => {
         wake.current = null;
-        invalidate();
+        ambient();
       }, (CYCLE - t) * 1000);
     }
   });
