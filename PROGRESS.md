@@ -3,7 +3,7 @@
 Where the project stands. Read with [PROJECT.md](./PROJECT.md) at the start of every session, and update this file
 when a piece of work is finished.
 
-_Last updated: 2027-01-01_
+_Last updated: 2027-01-02_
 
 ## Done
 
@@ -1325,7 +1325,7 @@ _Last updated: 2027-01-01_
   read what the widgets show (`widget_state`) and check off tasks (`widget_complete`), nothing else. `/api/widget` (GET / POST / DELETE)
   uses `widgetView()` in `src/lib/widget.ts`. Keys: 5 per player, unused for 90 days expire, dropped on sign-out.
 - Check-offs from a widget are logged as `task_completed` with `from: "widget"`.
-- Migration `20270102000000_widgets.sql` (**not applied live yet**). 19 pgTAP tests (`widgets.test.sql`), 3 unit tests (`widget.test.ts`),
+- Migration `20270102000000_widgets.sql` (applied live 2027-01-02). 19 pgTAP tests (`widgets.test.sql`), 3 unit tests (`widget.test.ts`),
   and `WidgetTests` in the iPhone app workflow.
 
 ## Next steps
