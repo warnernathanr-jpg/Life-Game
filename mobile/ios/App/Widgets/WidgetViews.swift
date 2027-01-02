@@ -95,15 +95,17 @@ struct TaskRow: View {
     var task: WidgetState.Task
     var compact = false
 
-    private var name: String { task.slotLabel.map { "\(task.title) (\($0.lowercased()))" } ?? task.title }
+    // The time of day comes first, so a long title can't push it out of sight.
+    private var name: String { task.slotLabel.map { "\($0): \(task.title)" } ?? task.title }
 
     var body: some View {
         HStack(spacing: 0) {
             Toggle(isOn: false, intent: CheckTaskIntent(task)) { Text("Check off \(name)") }
                 .toggleStyle(CheckStyle())
                 .accessibilityLabel("Check off \(name)")
-            Icon(name: task.icon, size: 15).foregroundStyle(Palette.accentText).padding(.trailing, 7)
-            Text(name).font(.system(size: 14, weight: .medium)).lineLimit(1)
+            // The small widget has no room for the icon: the name gets two lines instead.
+            if !compact { Icon(name: task.icon, size: 15).foregroundStyle(Palette.accentText).padding(.trailing, 7) }
+            Text(name).font(.system(size: compact ? 12 : 14, weight: .medium)).lineLimit(compact ? 2 : 1)
             Spacer(minLength: 4)
             if !compact {
                 Text("+\(task.coins)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.coin)
@@ -317,6 +319,7 @@ struct CityView: View {
                         Coins(text: state.balance.formatted())
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .shadow(color: .black.opacity(hasPicture ? 0.5 : 0), radius: 3)
         }
