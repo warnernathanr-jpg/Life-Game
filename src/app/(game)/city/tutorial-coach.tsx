@@ -3,6 +3,7 @@
 // Getting started in the full-screen city: a small bubble under the top bar with the next step and how to do it.
 import { Gift, Lightbulb, Sparkles, X } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
+import { NameCityForm } from "@/components/name-city-form";
 import { track, trackOnce } from "@/lib/analytics";
 import { claimReward, hideTutorial } from "../actions";
 import { TUTORIAL_REWARD, TUTORIAL_STEPS, currentStep, type TutorialState } from "@/lib/tutorial";
@@ -68,6 +69,7 @@ export function TutorialCoach({ state, onReward, compact = false }: { state: Tut
               <p className="text-sm break-words text-ink/90">
                 {next.where === "tasks" ? "Tasks come first: they earn the coins you build with. Add one and check it off, then come back here." : next.hint?.(state) ?? next.how}
               </p>
+              {next.id === "name" && <NameCityForm where="city" />}
               {next.where === "tasks" && (
                 <a
                   href={next.id === "task" ? "/city" : "/tasks#todo-h"}

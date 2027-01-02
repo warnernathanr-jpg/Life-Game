@@ -1,7 +1,7 @@
 // Loads everything the city screen needs (used by /city and the full-screen /play page).
 import { requireUser } from "@/lib/auth";
 import { CityBoard } from "./city-board";
-import { tutorialActive } from "@/lib/tutorial";
+import { tutorialActive, tutorialState } from "@/lib/tutorial";
 
 type Supabase = Awaited<ReturnType<typeof requireUser>>["supabase"];
 
@@ -37,12 +37,13 @@ export async function CityLoader({ place, standalone }: { place?: string; standa
     supabase.from("road_controls").select("x, y, kind"),
     supabase.from("city_milestones").select("population"),
   ]);
-  const { data: tutorial } = standalone ? await supabase.rpc("my_tutorial").maybeSingle() : { data: null };
+  const { data: steps } = standalone ? await supabase.rpc("my_tutorial").maybeSingle() : { data: null };
 
   if (!profile || !types) {
     return <p className="card">Your city couldn&apos;t be loaded. Refresh to try again.</p>;
   }
 
+  const tutorial = tutorialState(steps, profile.city_name);
   return (
     <CityBoard
       cityName={profile.city_name}

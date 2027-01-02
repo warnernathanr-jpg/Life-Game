@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
 import { shareOrigin } from "@/lib/site";
+import { DEFAULT_CITY_NAME } from "@/lib/tutorial";
 import { FriendsBoard } from "./friends-board";
 import { Leaderboard } from "./leaderboard";
 
@@ -21,7 +22,7 @@ async function FriendsContent() {
   return (
     <FriendsBoard
       code={code}
-      cityName={profile?.city_name ?? "Click Here to Name City"}
+      cityName={profile?.city_name ?? DEFAULT_CITY_NAME}
       name={profile?.display_name ?? null}
       inviteUrl={`${origin}/signup?invite=${code}`}
       friends={(friends ?? []).map((f) => ({ ...f, population: Number(f.population), buildings: Number(f.buildings) }))}

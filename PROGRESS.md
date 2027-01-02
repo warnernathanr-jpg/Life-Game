@@ -1348,6 +1348,15 @@ _Last updated: 2027-01-02_
   the page scrolls; in the home-screen app and the iPhone app the bar sits below the scrolling area (`.app-frame` > `.app-scroll` +
   nav in `globals.css`), padded by half the home-indicator area (`--nav-pad`). In both apps confirmations now cover the bar.
 
+### 98. Name your city in Getting started; no more "add to Home Screen" (2027-01-02)
+- **Getting started has seven steps**: "Name your city" comes third, after the first check-off (so nothing slows that down) and before
+  building. The name box is right in the card and in the full-screen bubble (`name-city-form.tsx`). Done = the name isn't one of the
+  defaults (`cityIsNamed()` / `tutorialState()` in `src/lib/tutorial.ts`; no database change, `claim_reward('tutorial')` doesn't check it).
+- **The "Add LifeCity to your home screen" popup is gone**, since the App Store app replaces it. Adding the website by hand still works and
+  still pays its reward when opened from there (the admins' report alerts on iPhone need it); Settings → Reminders keeps its iPhone hint.
+- The city name above the map now updates when the name is changed somewhere else on the page. 1 unit test. Checked in a phone-size
+  browser against a local database: both name boxes, a refused name, and no Home Screen text after the first check-off.
+
 ## Next steps
 1. Run `npm run db:start`, `npm run test:db` and a full browser pass on a machine with Docker; then regenerate
    `src/lib/database.types.ts` with `npm run db:types` (currently hand-written).
