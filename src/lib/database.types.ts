@@ -252,6 +252,11 @@ export type Database = {
         Args: { p_secret: string };
         Returns: { user_id: string; endpoint: string; p256dh: string; auth: string; city_name: string | null; bonus: number }[];
       };
+      report_alerts_due: {
+        Args: { p_secret: string };
+        Returns: { kind: "new" | "reminder"; report_ids: number[]; open_count: number; endpoint: string; p256dh: string; auth: string }[];
+      };
+      report_alerts_sent: { Args: { p_secret: string; p_kind: string; p_ids: number[] }; Returns: undefined };
       reminders_drop_devices: { Args: { p_secret: string; p_endpoints: string[] }; Returns: number };
       create_widget_token: { Args: Record<string, never>; Returns: string };
       widget_state: { Args: { p_token: string }; Returns: WidgetStateRow };
